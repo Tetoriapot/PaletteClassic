@@ -1,0 +1,11 @@
+{
+  "name": "palette-classic-codex",
+  "private": true,
+  "version": "0.2.0",
+  "description": "Palette Classic の開発・確認用キット",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node tools/serve.cjs",
+    "test": "node --test"
+  }
+}

@@ -1,0 +1,71 @@
+#workspaceHead #resizeDoc,#status #zoom{color:var(--accent);background:#fff;border:1px solid #d9dbea;height:31px;flex:none;gap:6px}
+#workspaceHead #resizeDoc:hover,#status #zoom:hover,#status #zoom.active{background:var(--tint);border-color:#bfc2ea}
+#workspaceHead #resizeDoc .ico{width:15px;height:15px}
+#resizeDoc #dims{display:inline;color:inherit;font-size:13px}
+.sizeHint{font-size:12px;border-left:1px solid var(--line);padding-left:7px}
+#workspaceHead #rename{flex:0 1 auto}
+#status #zoom{padding-inline:9px;min-width:74px!important}
+#zoom:after{content:'';width:5px;height:5px;transform:translateY(-1px) rotate(45deg);border:solid currentColor;border-width:0 1.5px 1.5px 0}
+#zoomSheet{position:fixed;z-index:51;background:white;padding:12px 14px;border:1px solid var(--line);border-radius:10px;width:min(342px,96vw);box-shadow:0 8px 26px #25275829;max-height:90dvh;overflow:auto}
+#zoomSheet .row{gap:6px}
+#zoomSheet #zInput{width:84px;font-size:16px;text-align:right}
+#zSlide{margin:6px 0 4px}
+#zoomSheet #zFit{width:100%;margin-top:10px;color:var(--accent);background:var(--base)}
+dialog.sizeDialog{width:min(460px,96vw);max-height:min(94dvh,800px);padding:18px 22px}
+.sizeDialog .heading{margin-bottom:12px}
+#sizer .resizeModes{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;border-radius:9px;background:#eff0f6}
+#sizer button,.resizeActions button{font-size:14px;padding-inline:6px}
+#sizer .resizeModes button.active{background:white;box-shadow:0 1px 4px #1d255321;font-weight:600}
+#sizer p{font-size:13px}
+.resizeFields{display:grid;grid-template-columns:1fr 40px 1fr;gap:10px;align-items:end;margin:10px 0}
+.resizeFields label{font-size:14px}
+.resizeFields small{color:var(--muted);font-size:13px}
+#sizer .resizeFields input{display:block;text-align:left;font-size:17px;margin-top:3px;padding-inline:10px}
+.resizeFields #joinSize{border:1px solid var(--line);height:41px;color:var(--accent)}
+.resizeActions{display:flex;align-items:center;gap:5px}
+.resizeActions button,#whitespace button,#pixelOptions button{border:1px solid var(--line);flex:1;height:37px;min-width:0}
+.resizeActions button.active,#whitespace button.active,#pixelOptions button.active{border-color:#bdc0f1}
+.resizeActions #sizeList{width:31%;min-height:37px;font-size:14px}
+#sizer .factorField{display:flex;align-items:center;border:1px solid #cfd2e1;border-radius:6px;height:37px;padding-right:6px;flex:1.6;min-width:0;overflow:hidden;color:var(--muted)}
+#sizer .factorField:focus-within{border-color:var(--accent)}
+#sizer #factor{padding:0 4px;min-height:35px;border:none;text-align:right;outline:none}
+#resizeLayout{display:grid;grid-template-columns:minmax(0,1fr) 126px;gap:15px;margin-top:14px}
+#resultBox{position:relative;border:1px solid var(--line);border-radius:7px;overflow:hidden;display:grid;place-items:center;background:#ebedf5;min-height:154px}
+#result{display:block;position:absolute;max-width:calc(100% - 22px);max-height:calc(100% - 22px);height:auto;width:auto;background:#fff conic-gradient(#e2e4ed 25%,#fff 0 50%,#e2e4ed 0 75%,#fff 0) 0 0/12px 12px;box-shadow:0 0 0 1px #8586d5,0 1px 4px #5353bf26}
+#resizeLayout strong{display:block;text-align:center;font-size:13px;font-weight:550}
+#anchors{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:6px}
+#anchors button{height:39px;border:1px solid var(--line);color:#9a9eb0;background-color:#f8f9fd}
+#anchors button i{background:currentColor;width:7px;height:7px;border-radius:50%}
+#anchors button.active{background-color:var(--tint);border-color:#9594df;color:var(--accent)}
+#anchors button.active i{width:11px;height:11px;box-shadow:0 0 0 3px #d0d1fc}
+#pixelOptions{display:flex;flex-direction:column;justify-content:center;gap:7px}
+#pixelOptions button{flex:none}
+#sizer .beforeAfter{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:13px;color:var(--muted);margin-top:6px}
+#sizer #resetSize{color:var(--accent);font-size:13px}
+#sizer #resetSize .ico{width:15px;height:15px}
+#sizer #resizeNote{margin-top:0;line-height:1.5}
+#resizeNote.warn{color:#b73230}
+#resizeNote.crop{color:#93500e}
+#sizer #whitespace{font-size:14px;margin-top:12px;gap:7px}
+#whitespace span{flex:1.6}
+.sizeDialog #actions{margin-top:13px}
+.sizeDialog #actions #yes{min-width:100px}
+@media(max-width:1110px){.sizeHint{display:none}}
+@media(max-width:540px){#workspaceHead #rename{max-width:28%}#status #zoom{min-width:60px!important}#workspaceHead #resizeDoc .ico{display:none}#resizeDoc #dims{font-size:12px}#workspaceHead #resizeDoc{padding-inline:6px}#new{font-size:0;gap:0!important}}
+@media(max-width:435px){
+ dialog.sizeDialog{padding:14px}
+ #resizeLayout{grid-template-columns:minmax(0,1fr) 112px;gap:9px}
+ #anchors button{height:36px}
+ #sizer .resizeActions button,#sizer .resizeActions select{font-size:12px;padding-inline:3px}
+ #sizer .resizeActions select{padding-right:19px}
+ #sizer .resizeModes button{font-size:13px}
+ #sizer .factorField{flex:1.7}
+ #sizer #factor{font-size:14px}
+}
+@media(max-height:665px){
+ dialog.sizeDialog{padding-block:10px}
+ .sizeDialog .heading,#sizer .beforeAfter,.sizeDialog #actions{margin-block:4px}
+ #sizer #resizeLayout,#sizer #whitespace,#sizer .resizeFields{margin-top:6px}
+ #sizer #resultBox{min-height:125px}
+ #anchors button{height:31px}
+}

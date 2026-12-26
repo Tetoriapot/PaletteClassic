@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Palette Classic</title>
+<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="./icon.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+<meta name="theme-color" content="#5353bf"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Palette Classic"><meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./viewers.css">
+<link rel="stylesheet" href="./resize.css">
+</head>
+<body>
+<header id="top">
+ <div class="brand"><img src="./icon.svg" alt="">Palette <span>Classic</span></div>
+ <i class="sep"></i>
+ <button id="files" class="textmenu" data-menu="file">ファイル</button>
+ <button class="textmenu" data-menu="edit">編集</button>
+ <button class="textmenu" data-menu="view">表示</button>
+ <i class="sep menus"></i>
+ <button id="undo" data-ico="undo" title="元に戻す"></button><button id="redo" data-ico="redo" title="やり直す"></button>
+ <div class="grow"></div>
+ <button class="showViewer" id="refBtn" data-ico="image" title="イメージビュー"><span>イメージビュー</span></button>
+ <button class="showViewer" id="prevBtn" data-ico="preview" title="プレビュー"><span>プレビュー</span></button>
+ <i class="sep"></i>
+ <button id="help" data-ico="help" title="使い方"></button>
+ <button id="save" data-ico="save" class="primary">保存</button>
+</header>
+<main id="studio">
+ <aside class="left" id="left">
+  <section><div class="heading"><h2>ツール</h2><span class="caption" id="toolName">ペン</span></div>
+   <div id="tools"></div>
+  </section>
+  <section id="control">
+   <div class="heading"><h2>コントロール</h2><button id="resetbrush" title="ブラシを初期値に戻す" data-ico="reset"></button></div>
+   <div id="brushSample"><div id="dot"><canvas width="56" height="56"></canvas></div><canvas width="448" height="116" id="strokeSample"></canvas></div>
+   <div class="param"><label for="size">サイズ</label><input aria-label="サイズスライダー" type="range" min="1" max="512" id="sz"><input id="size" type="number" inputmode="numeric" min="1" max="512"></div>
+   <div class="param"><label for="density">濃度</label><input aria-label="濃度スライダー" id="ds" type="range" min="0" max="255"><input id="density" type="number" inputmode="numeric" min="0" max="255"></div>
+   <div class="heading presetsTitle"><h3 id="presetTitle">ブラシ登録</h3><button class="small" id="register" data-ico="plus">登録</button></div>
+   <div id="presets"></div>
+  </section>
+  <section id="settings">
+   <div class="setting"><label for="aa">アンチエイリアス</label><input id="aa" type="checkbox" role="switch"></div>
+   <div class="setting"><label for="pressure">筆圧</label><button class="detail" id="pressurePrefs" data-ico="sliders" title="筆圧の設定"><span id="targets">サイズ</span></button><input id="pressure" type="checkbox" role="switch"></div>
+   <div class="setting"><label for="finger">指で描く</label><input id="finger" type="checkbox" role="switch"></div>
+   <div id="meter"><span id="pInfo">筆圧</span><div><b></b></div><output id="pVal">0%</output></div>
+  </section>
+ </aside>
+ <div id="center">
+  <div id="workspaceHead">
+   <button id="showLeft" data-ico="tools" title="ツールパネル"></button>
+   <button id="rename" title="作品名を変更"><span id="docName">星の海</span><i data-ico="pencil"></i></button>
+   <button id="resizeDoc" title="サイズ変更" aria-haspopup="dialog" data-ico="expand"><span id="dims"></span><span class="sizeHint">サイズ変更</span></button>
+   <div class="grow"></div>
+   <button data-ico="fileplus" id="new" title="新規キャンバス">新規</button>
+   <button data-ico="focus" id="focus" title="パネルを隠す"></button>
+   <button id="showRight" data-ico="layers" title="カラー・レイヤー"></button>
+  </div>
+  <div id="stage">
+   <div id="sheet" class="checkers"><canvas id="display"></canvas></div>
+   <div id="cursor"></div>
+  </div>
+  <div id="status">
+    <span id="autosave" class="caption" role="status"></span>
+    <div class="grow"></div>
+    <button data-ico="minus" id="zoomOut" title="縮小"></button><button id="zoom" title="表示倍率を変更" aria-haspopup="dialog" aria-expanded="false">50%</button><button id="zoomIn" data-ico="plus" title="拡大"></button>
+    <i class="sep"></i><button id="rotate" data-ico="rotate" title="右に90°回転"><span id="angle">0°</span></button><button id="flip" data-ico="flip" title="表示を左右反転"></button>
+    <i class="sep"></i><button id="fit" data-ico="fit" title="全体を表示・角度をリセット"></button>
+  </div>
+ </div>
+ <aside class="right" id="right">
+  <section id="colors">
+   <div class="heading"><h2>カラー</h2><button id="pick" data-ico="dropper" title="キャンバスから色を取る"></button></div>
+   <div class="hsv"><div id="sv" aria-label="彩度と明度"><div class="cross"></div></div><div id="hue" aria-label="色相"><div></div></div></div>
+   <div class="row" id="colorLine">
+    <button id="fg" title="色を選択"><input type="color" aria-label="描画色" id="nativeColor"></button><input id="hex" maxlength="7" aria-label="カラーコード" autocapitalize="characters" spellcheck="false">
+    <div class="grow"></div><button id="black" title="黒と白に戻す" data-ico="bw"></button><button id="swap" data-ico="swap" title="直前の色と交換"></button><div id="previous"></div>
+   </div>
+   <div class="heading paletteTitle"><h3>パレット</h3><button class="small" id="savecolor" data-ico="plus" title="現在の色をパレットに追加"></button></div>
+   <div id="swatches"></div>
+  </section>
+  <section id="layers">
+   <div class="heading"><h2>レイヤー</h2><div class="grow"></div><button id="add" title="新しいレイヤー" data-ico="plus"></button><button id="duplicate" title="複製" data-ico="copy"></button><button id="remove" title="削除" data-ico="trash"></button></div>
+   <div id="blendLine"><select id="blend" aria-label="合成モード"><option value="source-over">通常</option><option value="multiply">乗算</option><option value="screen">スクリーン</option><option value="overlay">オーバーレイ</option><option value="lighter">加算</option><option value="darken">比較（暗）</option><option value="lighten">比較（明）</option><option value="soft-light">ソフトライト</option><option value="hard-light">ハードライト</option><option value="difference">差の絶対値</option></select>
+   <button id="lock" data-ico="unlock" title="編集ロック"></button><button id="layerEdit" data-ico="pencil" title="レイヤー名を変更"></button></div>
+   <div class="param opacity"><label for="opacity">不透明度</label><input id="opacity" type="range" min="0" max="100"><output id="alpha"></output></div>
+   <div id="layerList"></div>
+   <div class="row layerFoot"><button data-ico="up" id="up" title="一つ上へ"></button><button data-ico="down" id="down" title="一つ下へ"></button><div class="grow"></div><button data-ico="clear" id="clearLayer" title="レイヤーをクリア"></button><button data-ico="import" id="import" title="画像をレイヤーに追加"></button></div>
+  </section>
+ </aside>
+</main>
+<div id="shield" hidden></div><div id="menu" hidden></div>
+<div id="floaters"></div>
+<dialog id="dialog"><form method="dialog" id="form"><div class="heading"><h2 id="title"></h2><button type="button" data-ico="x" id="cancel" title="閉じる"></button></div><div id="content"></div><div id="actions"></div></form></dialog>
+<input id="openFile" type="file" hidden><div id="toast" role="status"></div>
+<script src="./icons.js"></script>
+<script src="./brush.js"></script>
+<script src="./app.js"></script>
+<script src="./viewers.js"></script>
+<script src="./view.js"></script>
+<script src="./files.js"></script>
+<script src="./resize.js"></script>
+</body>
+</html>

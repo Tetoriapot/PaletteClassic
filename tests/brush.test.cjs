@@ -1,0 +1,131 @@
+'use strict'
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { readFileSync } = require('node:fs')
+const { join } = require('node:path')
+const { runInNewContext } = require('node:vm')
+
+// ブラウザ用の同じクラスを使い、Canvas の画素入出力のみ代替する。
+const file = join(__dirname, '..', 'dist', 'brush.js')
+const InkStroke = runInNewContext(readFileSync(file, 'utf8') + '\nInkStroke', {}, { filename: file })
+
+function surface(width = 32, height = 32) {
+  const pixels = new Uint8ClampedArray(width * height * 4)
+  const start = (x, y) => (y * width + x) * 4
+  return {
+    canvas: { width, height },
+    at(x, y) {
+      return Array.from(pixels.slice(start(x, y), start(x, y) + 4))
+    },
+    alpha(x, y) {
+      return pixels[start(x, y) + 3]
+    },
+    alphas() {
+      return pixels.filter((v, i) => i % 4 === 3)
+    },
+    getImageData(x, y, w, h) {
+      assert.ok(x >= 0 && y >= 0 && x + w <= width && y + h <= height && w > 0 && h > 0)
+      const data = new Uint8ClampedArray(w * h * 4)
+      for (let row = 0; row < h; row++) {
+        const pos = start(x, y + row)
+        data.set(pixels.subarray(pos, pos + w * 4), row * w * 4)
+      }
+      return { width: w, height: h, data }
+    },
+    putImageData(image, x, y, left = 0, top = 0, w = image.width, h = image.height) {
+      assert.ok(left >= 0 && top >= 0 && left + w <= image.width && top + h <= image.height)
+      for (let row = top; row < top + h; row++) {
+        const pos = (row * image.width + left) * 4
+        pixels.set(image.data.subarray(pos, pos + w * 4), start(x + left, y + row))
+      }
+    }
+  }
+}
+
+function draw(ctx, settings, ...points) {
+  const stroke = new InkStroke(ctx, { size: 9, color: '#123456', density: 255, aa: false, ...settings })
+  for (const p of points) stroke.point(...p)
+  stroke.finish()
+}
+
+test('1 px の斜線は両端まで途切れず、各列に1画素だけ描く', () => {
+  const ctx = surface(263, 71)
+  draw(ctx, { size: 1 }, [0, 70], [262, 0])
+  let prev = 70
+  for (let x = 0; x < 263; x++) {
+    const ys = []
+    for (let y = 0; y < 71; y++) if (ctx.alpha(x, y)) ys.push(y)
+    assert.equal(ys.length, 1)
+    assert.ok(Math.abs(ys[0] - prev) <= 1)
+    prev = ys[0]
+  }
+  assert.equal(ctx.alpha(0, 70), 255)
+  assert.equal(ctx.alpha(262, 0), 255)
+})
+
+test('アンチエイリアスのオン時だけ輪郭に中間の濃度が入る', () => {
+  for (const aa of [false, true]) {
+    const ctx = surface()
+    draw(ctx, { aa, density: 137 }, [16.5, 16.5])
+    assert.equal(ctx.alpha(16, 16), 137)
+    assert.equal(ctx.alpha(0, 0), 0)
+    assert.equal(ctx.alphas().some(a => a > 0 && a < 137), aa)
+    assert.ok(ctx.alphas().every(a => a <= 137))
+  }
+})
+
+test('同じ筆運びの往復では濃度が重ならず、ペンを離してから重ねると濃くなる', () => {
+  const ctx = surface()
+  draw(ctx, { density: 128 }, [5, 16], [26, 16], [5, 16], [26, 16])
+  assert.deepEqual(ctx.at(16, 16), [18, 52, 86, 128])
+  draw(ctx, { density: 128 }, [16, 16])
+  assert.deepEqual(ctx.at(16, 16), [18, 52, 86, 192])
+  draw(ctx, { density: 0 }, [16, 16])
+  assert.equal(ctx.alpha(16, 16), 192)
+})
+
+test('サイズにだけ筆圧を反映すると線幅が変わり、中心の濃度は一定', () => {
+  const ctx = surface()
+  const cfg = { size: 10, pressureSize: true, minSize: 0.2 }
+  draw(ctx, cfg, [8, 16, 0])
+  draw(ctx, cfg, [24, 16, 1])
+  assert.equal(ctx.alpha(8, 16), 255)
+  assert.equal(ctx.alpha(24, 16), 255)
+  assert.equal(ctx.alpha(8, 19), 0)
+  assert.equal(ctx.alpha(24, 19), 255)
+})
+
+test('濃度の筆圧カーブと下限を反映し、線幅は保持する', () => {
+  const cfg = { density: 200, pressureDensity: true, minDensity: 0.2, curve: 2 }
+  for (const [p, expected] of [[0, 40], [0.5, 80], [1, 200]]) {
+    const ctx = surface()
+    draw(ctx, cfg, [16, 16, p])
+    assert.equal(ctx.alpha(16, 16), expected)
+    assert.equal(ctx.alpha(16, 20), expected)
+    assert.equal(ctx.alpha(16, 21), 0)
+  }
+})
+
+test('消しゴムは濃度に応じて透明化し、完全に消した部分には色を残さない', () => {
+  const ctx = surface()
+  draw(ctx, {}, [16, 16])
+  draw(ctx, { size: 5, density: 100, eraser: true }, [16, 16], [16, 16])
+  assert.deepEqual(ctx.at(16, 16), [18, 52, 86, 155])
+  draw(ctx, { size: 1, eraser: true }, [16, 16])
+  assert.deepEqual(ctx.at(16, 16), [0, 0, 0, 0])
+  assert.equal(ctx.alpha(16, 20), 255)
+})
+
+test('128 px タイルの四隅と右下の端数タイルをまたいでも点の形が保たれる', () => {
+  const ctx = surface(135, 136)
+  const ref = surface()
+  draw(ctx, { size: 14, aa: true, density: 173 }, [128, 128])
+  draw(ref, { size: 14, aa: true, density: 173 }, [16, 16])
+  for (let y = 120; y < 136; y++) {
+    for (let x = 120; x < 135; x++) {
+      assert.deepEqual(ctx.at(x, y), ref.at(x - 112, y - 112))
+    }
+  }
+  assert.equal(ctx.alpha(133, 128), 173)
+  assert.ok(ctx.alpha(134, 128) > 0 && ctx.alpha(134, 128) < 173)
+})

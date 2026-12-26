@@ -1,0 +1,116 @@
+#floaters .pcv {
+  position:fixed;
+  z-index:12;
+  box-sizing:border-box;
+  display:grid;
+  grid-template-rows:40px 1fr 41px;
+  margin:0;
+  padding:0;
+  border:1px solid #bec1d2;
+  border-radius:10px;
+  color:var(--ink);
+  background:#fff;
+  box-shadow:0 10px 34px rgba(30,32,63,.15),0 2px 7px rgba(30,32,63,.08);
+  overflow:hidden;
+  pointer-events:auto;
+  touch-action:none;
+  user-select:none;
+  -webkit-user-select:none;
+  -webkit-touch-callout:none;
+}
+#floaters .pcv[hidden],#floaters .pcv [hidden]{display:none!important}
+.pcv .pcv-head,.pcv .pcv-foot {
+  display:flex;
+  align-items:center;
+  gap:2px;
+  padding:0 5px;
+}
+.pcv .pcv-head{
+  background:linear-gradient(#fbfbff,#f2f3fa);
+  border-bottom:1px solid var(--line);
+  cursor:grab;
+  padding-left:10px;
+}
+.pcv .pcv-head:active{cursor:grabbing}
+.pcv .pcv-title{
+  min-width:0;
+  flex:1;
+  display:flex;
+  align-items:center;
+  gap:7px;
+  font-size:14px;
+  font-weight:650;
+  white-space:nowrap;
+  overflow:hidden;
+}
+.pcv .pcv-title .ico{color:var(--accent);flex-shrink:0}
+.pcv .pcv-title:after{
+  content:"";
+  flex:1;
+  height:8px;
+  background:radial-gradient(circle, #c3c6d5 1px, transparent 1.2px) 0 0/5px 4px;
+  margin:0 5px;
+}
+.pcv button{
+  min-width:0;
+  width:34px;
+  height:34px;
+  padding:0;
+  flex:0 1 auto;
+  color:var(--ink);
+}
+.pcv button .ico,.pcv .pcv-title .ico{width:17px;height:17px}
+.pcv button:hover:not(:disabled),.pcv button.active,#top .showViewer.active{background:var(--tint);color:var(--accent)}
+.pcv button:disabled{opacity:.35;cursor:default}
+.pcv .pcv-foot{border-top:1px solid var(--line);gap:1px;padding-right:18px}
+.pcv .pcv-scale{
+  font-size:12px;
+  flex:1 0 44px;
+  font-variant-numeric:tabular-nums;
+  letter-spacing:-.2px;
+  background:transparent;
+}
+.pcv .pcv-stage{
+  position:relative;
+  overflow:hidden;
+  background:#e7e8f0;
+  touch-action:none;
+  min-width:0;
+  min-height:0;
+  cursor:grab;
+}
+.pcv .pcv-stage:active{cursor:grabbing}
+.pcv .pcv-stage.pcv-sampling{cursor:crosshair}
+.pcv .pcv-stage.pcv-empty{cursor:default;background:#f6f7fb}
+.pcv .pcv-stage.pcv-over{box-shadow:inset 0 0 0 2px var(--accent)}
+.pcv .pcv-bg,.pcv .pcv-stage canvas{
+  position:absolute;
+  pointer-events:none;
+  display:block;
+  top:0;
+  left:0;
+}
+.pcv .pcv-bg{box-shadow:0 0 0 1px rgba(30,32,63,.09)}
+.pcv .pcv-stage canvas{width:100%;height:100%}
+.pcv button.pcv-load{
+  width:calc(100% - 24px);
+  height:calc(100% - 24px);
+  margin:12px;
+  border:1px dashed #b3b5cd;
+  border-radius:7px;
+  background:#fff;
+  flex-direction:column;
+  gap:8px;
+  color:var(--accent);
+  font-size:14px;
+  font-weight:600;
+}
+.pcv .pcv-load .ico{width:26px;height:26px}
+.pcv .pcv-grip{position:absolute;bottom:0;right:0;width:21px;height:26px;cursor:nwse-resize}
+.pcv .pcv-grip:after{
+  content:"";
+  position:absolute;
+  bottom:4px;right:4px;
+  width:12px;height:12px;
+  background:linear-gradient(135deg,transparent 40%,#a8adc3 41% 48%,transparent 49% 61%,#a8adc3 62% 69%,transparent 70%);
+}
