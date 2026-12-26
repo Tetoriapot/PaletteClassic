@@ -38,7 +38,7 @@
     const scaleText = btn('scale');
     scaleText.className = 'pcv-scale';
     let source = reference ? null : $('display');
-    let bounds, viewWidth, viewHeight, sourceWidth=0, sourceHeight=0;
+    let bounds, adjusted=false, viewWidth, viewHeight, sourceWidth=0, sourceHeight=0;
     let scale = 1, fitScale = 1, dx=0, dy=0, follow=true, flip=false, sampling=false;
     let request=0, last=0;
     const pointers = new Map();
@@ -118,19 +118,21 @@
     }
     function arrange(moveOnly=false) {
       if (panel.hidden) return;
-      const W=document.documentElement.clientWidth, H=window.innerHeight;
-      const ceiling=W<=916 ? $('workspaceHead') : $('top');
+      const area=$('studio').getBoundingClientRect();
+      const W=area.width, H=W<=916 ? $('status').getBoundingClientRect().top : area.bottom;
+      const ceiling=W<=1140 ? $('workspaceHead') : $('top');
       const top=Math.max(6,Math.ceil(ceiling.getBoundingClientRect().bottom)+6);
       const maxW=W-12,maxH=Math.max(124,H-top-6);
-      if (!bounds) {
+      if (!adjusted) {
         const dock=$(reference?'left':'right').getBoundingClientRect();
         const w=clamp(dock.width-12,248,302);
-        const h=clamp(w+68,224,Math.min(410,H*.52));
-        bounds={x:reference?6:W-w-6,y:top+(W<512&&!reference?44:0),w,h};
+        const stack=W<2*w+18;
+        const h=clamp(w+68,206,Math.min(410,stack?(maxH-6)/2:H*.52));
+        bounds={x:reference?area.left+6:area.right-w-6,y:stack&&!reference?H-h-6:top,w,h};
       }
       const w=clamp(bounds.w,Math.min(242,maxW),maxW);
       const h=clamp(bounds.h,Math.min(206,maxH),maxH);
-      const x=clamp(bounds.x,6,W-w-6),y=clamp(bounds.y,top,H-h-6);
+      const x=clamp(bounds.x,area.left+6,area.right-w-6),y=clamp(bounds.y,top,H-h-6);
       bounds={x,y,w,h};
       Object.assign(panel.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});
       if (moveOnly!==true) render();
@@ -167,9 +169,11 @@
       handle.onpointermove=e=>{
         if (e.pointerId!==start?.id) return;
         const x=e.clientX-start.x,y=e.clientY-start.y,b=start.rect;
+        adjusted=true;
         if (resize) {
-          bounds.w=Math.min(b.w+x,document.documentElement.clientWidth-b.x-6);
-          bounds.h=Math.min(b.h+y,window.innerHeight-b.y-6);
+          const area=$('studio').getBoundingClientRect();
+          bounds.w=Math.min(b.w+x,area.right-b.x-6);
+          bounds.h=Math.min(b.h+y,area.bottom-b.y-6);
         } else {bounds.x=b.x+x;bounds.y=b.y+y}
         arrange(!resize);
       };

@@ -3,7 +3,7 @@
 // このサイトの静的ファイルだけを保存する。作品と資料は対象外。
 const base = self.registration.scope;
 const prefix = 'palette-classic:' + base + ':';
-const cacheName = prefix + 'v2';
+const cacheName = prefix + 'v3';
 const urls = ['index.html', 'style.css','resize.css','resize.js','icons.js','app.js','viewers.js','viewers.css','view.js','files.js','moon.webp','brush.js','manifest.webmanifest', 'icon.svg',
   'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'
 ].map(file => new URL(file, base).href);
@@ -11,7 +11,7 @@ const urls = ['index.html', 'style.css','resize.css','resize.js','icons.js','app
 self.addEventListener('install', event => event.waitUntil((async () => {
   const cache = await caches.open(cacheName);
   await cache.addAll(urls.map(url => new Request(url, { cache: 'reload' })));
-  await self.skipWaiting();
+  // すべてのタブで旧版を閉じた後に切り替える。編集中に強制再読み込みしない。
 })()));
 
 self.addEventListener('activate', event => event.waitUntil((async () => {
@@ -29,19 +29,17 @@ self.addEventListener('fetch', event => {
   const key = address.href === base ? urls[0] : address.href;
   if (!urls.includes(key)) return;
 
-  // オンライン時は最新版を優先。通信障害時とオフライン時は保存済みの版を使う。
+  // この版の一式を使い、端末でキャッシュが消えた場合だけ再取得する。
   event.respondWith((async () => {
-    let response;
-    try {
-      response = await fetch(event.request, { cache: 'no-cache' });
-      if (response.ok && !response.redirected) {
+    const cached = await caches.match(key, { cacheName }).catch(() => null);
+    if (cached) return cached;
+    const response = await fetch(key, { cache: 'no-cache' });
+    if (response.ok && !response.redirected) {
+      try {
         const cache = await caches.open(cacheName);
         await cache.put(key, response.clone());
-        return response;
-      }
-    } catch (_) {
-      if (response && response.ok) return response;
+      } catch { /* 保存容量が足りないときもオンラインでは開けるようにする。 */ }
     }
-    return (await caches.match(key, { cacheName })) || response || Response.error();
+    return response;
   })());
 });

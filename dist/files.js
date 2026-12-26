@@ -1,5 +1,5 @@
 'use strict'
-let db=null,saveId,epoch=0,writeSeq=0,latestSaved=0
+let db=null,saveId,epoch=0,writeSeq=0,latestSaved=0,savingRevision=null
 const dialog=$('dialog'),content=$('content')
 function modal(title,html,ok='',submit=()=>true,secondary='キャンセル'){
  hideMenu();$('title').textContent=title;content.innerHTML=html
@@ -93,7 +93,8 @@ function showMenu(el){
   b.onclick=()=>{hideMenu();row[2]()};b.disabled=!!row[3];menu.append(b)
  }
  el.classList.add('active');menu.hidden=$('shield').hidden=false
- menu.style.left=Math.max(4,Math.min(r.x,innerWidth-menu.offsetWidth-4))+'px';menu.style.top=(r.bottom+3)+'px'
+ const area=$('studio').getBoundingClientRect()
+ menu.style.left=Math.max(area.left+4,Math.min(r.x,area.right-menu.offsetWidth-4))+'px';menu.style.top=(r.bottom+3)+'px'
 }
 document.querySelectorAll('[data-menu]').forEach(el=>el.onclick=()=>{if(ready)showMenu(el)})
 function status(text,ok=false){$('autosave').innerHTML=(ok?icon('check'):'')+'<span></span>';$('autosave').lastChild.textContent=text}
@@ -118,15 +119,19 @@ function localData(l){
 }
 function serialize(json=false){
  const doc={format:'palette-classic',version:1,name:docName,w:W,h:H,selected:layers.indexOf(active)}
- return Promise.all(layers.map(async l=>({
-  name:l.name,mode:l.mode,opacity:l.opacity,locked:l.locked,visible:l.visible,
-  data:json?l.c.toDataURL('image/png'):await localData(l)
- }))).then(ls=>({...doc,layers:ls}))
+ return Promise.all(layers.map(async l=>{
+  if(l.ctx.isContextLost?.())throw Error('レイヤーを読み取れません')
+  const meta={name:l.name,mode:l.mode,opacity:l.opacity,locked:l.locked,visible:l.visible}
+  const data=json?l.c.toDataURL('image/png'):await localData(l)
+  if(json&&!data.startsWith('data:image/png;base64,iVBORw0KGgo'))throw Error('レイヤーを書き出せません')
+  return {...meta,data}
+ })).then(ls=>({...doc,layers:ls}))
 }
 async function saveLocal(){
- if(!db||!ready)return
+ if(!db||!ready||savingRevision===revision)return
  if(gesture){queueSave();return}
  const mark=++writeSeq,rev=revision,docId=epoch
+ savingRevision=rev
  status('保存中…')
  try{
   const doc=await serialize()
@@ -134,17 +139,24 @@ async function saveLocal(){
   const tx=db.transaction('documents','readwrite')
   tx.objectStore('documents').put(doc,'latest')
   await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=tx.onerror=reject})
-  if(docId===epoch&&rev===revision){latestSaved=rev;status('端末に自動保存済み',true)}
- }catch{status('自動保存できません');toast('自動保存できません。「保存」で作品を書き出してください')}
+  if(mark===writeSeq&&docId===epoch&&rev===revision){latestSaved=rev;status('端末に自動保存済み',true)}
+ }catch{
+  if(mark!==writeSeq||docId!==epoch||rev!==revision)return
+  status('自動保存できません');toast('自動保存できません。「保存」で作品を書き出してください')
+ }finally{if(mark===writeSeq)savingRevision=null}
 }
 function queueSave(){
  clearTimeout(saveId)
  if(!db){status('自動保存オフ');return}
  status('編集中');saveId=setTimeout(saveLocal,900)
 }
-document.addEventListener('visibilitychange',()=>{
- if(document.hidden&&ready){finishDraw();if(latestSaved!==revision){clearTimeout(saveId);saveLocal()}}
-})
+function saveBeforeLeaving(){
+ if(!ready)return
+ endInput()
+ if(latestSaved!==revision){clearTimeout(saveId);saveLocal()}
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveBeforeLeaving()})
+window.addEventListener('pagehide',saveBeforeLeaving)
 function imageFrom(url){
  return new Promise((res,rej)=>{
   const img=new Image();img.onload=()=>res(img);img.onerror=()=>rej(Error('画像を開けませんでした'));img.src=url
@@ -181,7 +193,9 @@ async function restore(doc,fromFile=false){
   const l=makeLayer(String(meta.name||'レイヤー').slice(0,64),!!meta.locked)
   l.visible=!!meta.visible;l.opacity=int(meta.opacity,0,100,100)
   if(Array.from($('blend').options).some(o=>o.value===meta.mode))l.mode=meta.mode
-  l.ctx.drawImage(imgs[i],0,0);return l
+  l.ctx.drawImage(imgs[i],0,0)
+  if(l.ctx.isContextLost?.())throw Error('レイヤーを読み込めません')
+  return l
  }),int(doc.selected,0,doc.layers.length-1,0),fromFile?'file':'restore')
 }
 function background(){
@@ -247,7 +261,10 @@ function pickFile(asLayer){
       if(s<1)toast('大きな画像を縮小して開きました')
      }
     }
-   }catch{toast('開けませんでした。画像または作品ファイルを確認してください')}
+   }catch{
+    if(latestSaved!==revision)queueSave()
+    toast('開けませんでした。画像または作品ファイルを確認してください')
+   }
    finally{ready=true}
   }
   if(asLayer)run();else confirmReplace(run)
@@ -321,6 +338,15 @@ $('save').onclick=saveDialog
  }
  await loadExample(true)
 })()
-if('serviceWorker' in navigator && location.protocol==='https:' && !location.hostname.includes('localhost')){
- window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}))
+if('serviceWorker' in navigator && location.protocol==='https:'){
+ window.addEventListener('load',async()=>{
+  try{
+   const registration=await navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'})
+   const worker=registration.installing
+   worker?.addEventListener('statechange',()=>{
+    if(worker.state==='activated')toast('オフラインで使えるようになりました')
+    if(worker.state==='redundant'&&!registration.active)toast('オフライン用の保存に失敗しました。通信環境を確認して再読み込みしてください')
+   })
+  }catch{toast('オフラインの準備ができません。通信環境を確認して再読み込みしてください')}
+ })
 }

@@ -11,7 +11,7 @@
 #zoomSheet #zInput{width:84px;font-size:16px;text-align:right}
 #zSlide{margin:6px 0 4px}
 #zoomSheet #zFit{width:100%;margin-top:10px;color:var(--accent);background:var(--base)}
-dialog.sizeDialog{width:min(460px,96vw);max-height:min(94dvh,800px);padding:18px 22px}
+dialog.sizeDialog{width:min(460px,96vw);max-height:min(94dvh,800px,calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px));padding:18px 22px}
 .sizeDialog .heading{margin-bottom:12px}
 #sizer .resizeModes{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;border-radius:9px;background:#eff0f6}
 #sizer button,.resizeActions button{font-size:14px;padding-inline:6px}

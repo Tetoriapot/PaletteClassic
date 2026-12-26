@@ -3,10 +3,11 @@
   "short_name": "Palette",
   "description": "ブラシ設定を記録できる、レイヤー対応のペイントアプリ",
   "lang": "ja",
-  "id": "./",
+  "id": "./PaletteClassic/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#f4f4ff",
   "theme_color": "#5353bf",
   "icons": [

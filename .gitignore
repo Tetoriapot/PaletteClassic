@@ -1,0 +1,4 @@
+/build/
+/node_modules/
+*.pcl
+!fixtures/resize-check.pcl

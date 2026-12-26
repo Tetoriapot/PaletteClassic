@@ -20,7 +20,7 @@ const code=[
 function studio(){
  const s={W:64,H:48,display:{width:64,height:48},V:{fit:true},ready:true,gesture:null,
    $:()=>({style:{}}),get changes(){return s.counter},counter:0,
-   fit(){},updateView(){},toast(){},showSelected(){},edited(){s.counter++},
+   fit(reset=true){if(reset)s.V.flip=false},updateView(){},toast(){},showSelected(){},edited(){s.counter++},
    newCanvas:(width,height)=>({width,height}),
    ctxOf:c=>({canvas:c,rects:[],beginPath(){},rect(...t){this.rects.push(t)},fill(rule){this.rule=rule},drawImage(...t){this.call=t}})
  }
@@ -65,4 +65,14 @@ test('無効な寸法やメモリ不足では現在の作品と履歴を保つ',
  assert.throws(()=>s.changeDimensions({kind:'scale',w:40,h:30}))
  assert.equal(s.layers,before);assert.equal(s.changes,0)
  assert.deepEqual(s.display,{width:64,height:48})
+})
+test('全体表示で左右反転した後に寸法を変えて取り消すと、元の向きに戻る',()=>{
+ const s=studio()
+ s.V.flip=true
+ s.changeDimensions({kind:'canvas',w:80,h:48,anchor:0})
+ assert.equal(s.V.flip,false)
+ s.historyStep(false)
+ assert.equal(s.V.flip,true)
+ s.historyStep(true)
+ assert.equal(s.V.flip,false)
 })

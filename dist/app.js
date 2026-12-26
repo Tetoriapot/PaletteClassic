@@ -8,13 +8,37 @@ const chips=['#212338','#50536b','#888da8','#c4c7d9','#edeef6','#fff6ec','#ffdcb
 const presets=[[3,255],[6,255],[12,255],[9,255],[2,255],[1,255],[1,128]]
 const defaultBrush={size:12,density:255,aa:true,pressure:true,pressureSize:true,pressureDensity:false,minSize:.12,minDensity:.1,curve:1}
 const S={...defaultBrush,color:'#3756bd',previous:'#ffbf38',chips:[...chips],presets:presets.map(x=>x.slice()),finger:true,autoFinger:true,slot:2}
-try{const p=JSON.parse(localStorage.getItem(prefKey));if(p&&p.presets?.length===7&&p.chips?.length===24)Object.assign(S,p)}catch{}
+function readPrefs(p){
+ if(!p||typeof p!=='object'||Array.isArray(p))return
+ const validColor=c=>typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)
+ const validNumber=(v,lo,hi)=>Number.isInteger(v)&&v>=lo&&v<=hi
+ const validPair=(size,density)=>validNumber(size,1,512)&&validNumber(density,0,255)
+ for(const k of ['aa','pressure','pressureSize','pressureDensity','finger','autoFinger']){
+  if(typeof p[k]==='boolean')S[k]=p[k]
+ }
+ for(const k of ['minSize','minDensity'])if(Number.isFinite(p[k])&&p[k]>=0&&p[k]<=1)S[k]=p[k]
+ for(const k of ['color','previous'])if(validColor(p[k]))S[k]=p[k]
+ if([.5,1,1.8].includes(p.curve))S.curve=p.curve
+ if(validNumber(p.size,1,512))S.size=p.size
+ if(validNumber(p.density,0,255))S.density=p.density
+ if(validNumber(p.slot,-1,6))S.slot=p.slot
+ S.presets=S.presets.map((fallback,i)=>{
+  const pair=p.presets?.[i]
+  return Array.isArray(pair)&&validPair(pair[0],pair[1])?pair.slice(0,2):fallback
+ })
+ S.chips=S.chips.map((fallback,i)=>validColor(p.chips?.[i])?p.chips[i]:fallback)
+ return p
+}
+let storedPrefs
+try{
+ storedPrefs=readPrefs(JSON.parse(localStorage.getItem(prefKey)))
+}catch{storedPrefs=null}
 let noStore=false,toastTimer,tool='pen',arming=false,W=1440,H=1440,layers=[],active=null,docName='星の海',ready=false,gesture=null,revision=0,isExample=false
 const display=$('display'),composite=display.getContext('2d'),stage=$('stage')
 const tools={pen:'ペン',eraser:'消しゴム',bucket:'塗りつぶし',dropper:'スポイト',line:'直線',rect:'長方形',circle:'楕円',hand:'手のひら'}
 function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2400)}
 function prefs(){
- try{localStorage.setItem(prefKey,JSON.stringify(S));return true}catch{if(!noStore)toast('設定はこの画面を閉じるまで有効です');noStore=true;return false}
+ try{localStorage.setItem(prefKey,JSON.stringify({...storedPrefs,...S}));return true}catch{if(!noStore)toast('設定はこの画面を閉じるまで有効です');noStore=true;return false}
 }
 function meter(value){const pc=Math.round(value*100)+'%';$('pVal').textContent=pc;$('meter').querySelector('b').style.width=pc}
 function settings(erase=false){
@@ -117,7 +141,7 @@ function penDetected(){
 // Colors are stored as sRGB hex strings. The hue persists even at zero saturation.
 let hue=0,sat=0,val=1
 const toHex=rgb=>'#'+Array.from(rgb).slice(0,3).map(a=>Math.round(a).toString(16).padStart(2,'0')).join('')
-function setColor(c,retain=false,skipHex=false){
+function setColor(c,retain=false,{skipHex=false,save=true}={}){
  if(!/^#[0-9a-f]{6}$/i.test(c))return
  c=c.toLowerCase()
  if(!retain&&S.color!==c)S.previous=S.color
@@ -135,7 +159,7 @@ function setColor(c,retain=false,skipHex=false){
  cross.style.left=sat*100+'%';cross.style.top=(1-val)*100+'%'
  $('hue').firstElementChild.style.top=hue/3.6+'%'
  Array.from($('swatches').children).forEach((el,i)=>el.classList.toggle('chosen',S.chips[i]===c))
- drawTip();if(!retain)prefs()
+ drawTip();if(!retain&&save)prefs()
 }
 function useHSV(){
  const f=n=>{let k=(n+hue/60)%6;return 255*val*(1-sat*Math.max(0,Math.min(k,4-k,1)))}
@@ -165,7 +189,7 @@ $('savecolor').onclick=()=>{
  if(S.chips.includes(S.color))return toast('すでにパレットにある色です')
  S.chips=[S.color,...S.chips.slice(0,23)];palette();setColor(S.color);toast('パレットの先頭に追加しました')
 }
-palette();setColor(S.color);updateControls();setTool(tool)
+palette();setColor(S.color,false,{save:false});updateControls();setTool(tool)
 // Layer order is bottom to top. Store only modified brush tiles in drawing history.
 const past=[],future=[]
 function makeLayer(name,locked=false){
@@ -255,11 +279,18 @@ function showLayers(){
   el.append(eye,thumb,info)
   if(l.locked)el.insertAdjacentHTML('beforeend',icon('lock'))
   el.tabIndex=0;el.setAttribute('aria-label',l.name)
-  el.onclick=()=>{if(editable()){active=l;showLayers()}}
+  el.onclick=()=>selectLayer(l)
   el.onkeydown=e=>{if(e.key==='Enter')el.click()}
   list.append(el)
  }
  list.scrollTop=pos
+}
+function selectLayer(layer){
+ if(!editable()||active===layer)return
+ active=layer
+ showLayers()
+ // 選択は作品に保存するが、描画の履歴や各層のPNGは変更しない。
+ if(!isExample){revision++;queueSave()}
 }
 function editable(){
  if(!ready||gesture){return false}

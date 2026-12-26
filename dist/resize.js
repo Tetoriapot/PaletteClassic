@@ -10,7 +10,10 @@ function swapDimensions(next){
  $('dims').textContent=W+' × '+H+' px'
  if(next.view&&!next.view.fit){
   Object.assign(V,next.view);updateView()
- }else fit()
+ }else{
+  V.flip=next.view?.flip??false
+  fit(false)
+ }
  $('cursor').style.display='none'
  return previous
 }
@@ -221,9 +224,12 @@ function syncZoom(){
  for(const b of zoomPanel.querySelectorAll('[data-z]'))setActive(b,Math.abs(+b.dataset.z-V.z*100)<.01)
 }
 function locateZoom(){
- const r=$('zoom').getBoundingClientRect(),space=window.visualViewport?.height||innerHeight
- zoomPanel.style.left=clamp(r.left+r.width/2-zoomPanel.offsetWidth/2,5,innerWidth-zoomPanel.offsetWidth-5)+'px'
- zoomPanel.style.top=Math.max(5,Math.min(r.top,space)-zoomPanel.offsetHeight-5)+'px'
+ const r=$('zoom').getBoundingClientRect(),area=$('studio').getBoundingClientRect()
+ const top=$('top').getBoundingClientRect().top+5
+ const space=Math.min(area.bottom,window.visualViewport?.height||innerHeight)
+ zoomPanel.style.maxHeight=Math.max(0,space-top-5)+'px'
+ zoomPanel.style.left=clamp(r.left+r.width/2-zoomPanel.offsetWidth/2,area.left+5,area.right-zoomPanel.offsetWidth-5)+'px'
+ zoomPanel.style.top=Math.max(top,Math.min(r.top,space)-zoomPanel.offsetHeight-5)+'px'
 }
 $('zoom').onclick=()=>{
  if(!ready||gesture)return

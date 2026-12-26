@@ -1,7 +1,7 @@
 'use strict'
 const V={z:1,x:0,y:0,a:0,flip:false,fit:true}
 const touches=new Map()
-let panStart=null,pinch=null,tap=null,spaceDown=false
+let panStart=null,pinch=null,tap=null,spaceDown=false,penPointer=null
 function locationOnStage(e){
  const r=stage.getBoundingClientRect()
  return {x:e.clientX-r.left-r.width/2,y:e.clientY-r.top-r.height/2}
@@ -17,7 +17,7 @@ function placeAt(doc,p){
 }
 function fitLevel(){
  const pad=stage.clientWidth<600?30:54
- return Math.min((stage.clientWidth-pad)/W,(stage.clientHeight-pad)/H,8)
+ return Math.max(.01,Math.min((stage.clientWidth-pad)/W,(stage.clientHeight-pad)/H,8))
 }
 function updateView(){
  const z=V.z
@@ -119,14 +119,25 @@ function pan(e,p){
  }
 }
 function makePan(id,p){panStart={id,x:V.x-p.x,y:V.y-p.y}}
+// ペンが接触中なら、手のひらでツールや小窓を操作しないようにする。
+function rejectPalm(e){
+ if(penPointer===null||(e.type!=='touchstart'&&e.pointerType!=='touch'))return
+ if(e.type==='touchstart'&&Array.from(e.changedTouches).some(t=>t.touchType==='stylus'))return
+ if(e.cancelable)e.preventDefault()
+ e.stopPropagation()
+}
+for(const type of ['pointerdown','touchstart','click']){
+ document.addEventListener(type,rejectPalm,{capture:true,passive:false})
+}
 stage.onpointerdown=e=>{
  if(!ready||e.button>2)return
  if(document.querySelector('aside.open')){hidePanels();return}
- if(gesture?.kind==='pen'&&e.pointerType!=='pen')return
+ if(penPointer!==null&&penPointer!==e.pointerId)return
  e.preventDefault()
  const p=locationOnStage(e),doc=localPoint(p),isTouch=e.pointerType==='touch'
  if(e.pointerType==='pen'){
-  penDetected();meter(e.pressure)
+  penPointer=e.pointerId
+  penDetected();meter(pressure(e))
   if(gesture&&gesture.kind==='touch')finishDraw(true)
   touches.clear();panStart=pinch=tap=null
  }
@@ -156,7 +167,7 @@ stage.onpointerleave=()=>{$('cursor').style.display='none'}
 stage.onpointermove=e=>{
  if(!ready)return
  const p=locationOnStage(e)
- if(e.pointerType==='pen'&&e.buttons)meter(e.pressure)
+ if(e.pointerType==='pen'&&e.buttons)meter(pressure(e))
  if(touches.has(e.pointerId)){
   const saved=touches.get(e.pointerId)
   saved.x=p.x;saved.y=p.y
@@ -188,7 +199,7 @@ stage.onpointermove=e=>{
  }
 }
 function pointerEnd(e,canceled=false){
- if(e.pointerType==='pen')meter(0)
+ if(e.pointerId===penPointer){penPointer=null;meter(0)}
  if(panStart?.id===e.pointerId)panStart=null
  if(gesture?.id===e.pointerId)finishDraw(canceled,e)
  if(!touches.has(e.pointerId))return
@@ -208,7 +219,10 @@ function pointerEnd(e,canceled=false){
  }
 }
 stage.onpointerup=e=>pointerEnd(e);stage.onpointercancel=stage.onlostpointercapture=e=>pointerEnd(e,true)
-window.addEventListener('blur',()=>{spaceDown=false;touches.clear();pinch=panStart=tap=null;finishDraw()})
+function endInput(){
+ spaceDown=false;touches.clear();pinch=panStart=tap=penPointer=null;meter(0);finishDraw()
+}
+window.addEventListener('blur',endInput)
 window.addEventListener('keydown',e=>{
  if($('dialog').open||/INPUT|SELECT|TEXTAREA/.test(e.target.nodeName))return
  const key=e.key.toLowerCase(),cmd=e.metaKey||e.ctrlKey
