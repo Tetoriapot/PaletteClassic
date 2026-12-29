@@ -142,24 +142,98 @@ test('ペン接触中だけ指の操作を抑え、ペンとマウスの入力�
  }
 })
 
-function penSession(){
+function penSession(overrides={}){
  const code=read('dist/view.js')
  const completed=[]
  const stage={getBoundingClientRect:()=>({}),setPointerCapture(){this.captured=true},hasPointerCapture(){return this.captured}}
- const app={stage,ready:true,tool:'pen',active:{},W:100,H:100,penPointer:null,gesture:null,
+ const app={stage,performance,ready:true,tool:'pen',active:{},W:100,H:100,penPointer:null,gesture:null,
   touches:new Map(),spaceDown:false,panStart:null,region:null,pathDraft:null,S:{environment:{},size:12},V:{z:1},
   paint:{modes:{pen:'free'}},document:{querySelector(){},activeElement:{matches:()=>false}},
   $:()=>({style:{}}),brushFor:()=>({}),meter(){},penDetected(){},renderInk(){},
   locationOnStage:e=>({x:e.clientX,y:e.clientY}),localPoint:p=>p,isInside:()=>true,drawable:()=>true,
   clamp:(x,l,h)=>Math.max(l,Math.min(x,h)),
   FreehandStroke:class{points=[];point(...args){this.points.push(args)}},
-  finishInk(g,cancel){if(!cancel)completed.push(g.ink.points)}
+  finishInk(g,cancel){if(!cancel)completed.push(g.ink.points)},
+  ...overrides
  }
  vm.runInNewContext(extract(code,'function pressure(','function navPoints(')+
   extract(code,'stage.onpointerdown=','function endInput('),app)
- return {stage,completed}
+ return {stage,completed,app}
 }
 const penEvent=(clientX,pressure=0)=>({clientX,clientY:12,pointerType:'pen',pointerId:5,button:0,pressure,preventDefault(){}})
+
+function inkSession(){
+ const frames=[],areas=[],draws=[],patches=[]
+ const active={visible:true,opacity:100,mode:'source-over',c:{},ctx:{
+  canvas:{width:100,height:100},
+  getImageData:(x,y,w,h)=>({width:w,height:h,data:new Uint8ClampedArray(w*h*4)}),putImageData(){}
+ }}
+ const patch={}
+ const {app,stage}=penSession({
+  active,layers:[active],brushFor:()=>({size:1,density:255,aa:false,color:'#000000',pressureDensity:true}),
+  newCanvas:()=>patch,ctxOf:canvas=>({canvas,putImageData(img,dx,dy,x,y,w,h){
+   patches.push([dx+x,dy+y,w,h,img.data[(img.width*y+x)*4+3]])
+  }}),
+  composite:{clearRect(...args){areas.push(args)},drawImage(source,...args){draws.push([source===patch,...args])}},
+  requestAnimationFrame(cb){frames.push(cb);return frames.length},window:{refreshPreview(){}},
+  finishInk(g){app.renderInk(g.ink);g.ink.finish()}
+ })
+ const src=read('dist/app.js')
+ vm.runInContext(read('dist/brush.js')+'\n'+extract(src,'let rendering=','function drawThumbnail('),app)
+ return {app,stage,areas,draws,patches,frame:()=>frames.splice(0).forEach(cb=>cb())}
+}
+test('次のペンの初点を入力中に合成し、前の線の終点と全画面更新の予約を残す',()=>{
+ const {app,stage,areas,draws,patches,frame}=inkSession()
+ stage.onpointerdown(penEvent(12,.8))
+ assert.deepEqual(areas,[[12,12,1,1]])
+ stage.onpointerup(penEvent(16))
+ stage.onpointerdown(penEvent(51,.6))
+ assert.deepEqual(areas.at(-1),[51,12,1,1])
+ assert.deepEqual(draws.at(-1),[true,0,0,1,1,51,12,1,1])
+ assert.deepEqual(patches,[[0,0,1,1,204],[0,0,1,1,153]])
+ frame()
+ assert.deepEqual(areas.at(-1),[13,12,4,1])
+ assert.deepEqual(draws.at(-1),[false,13,12,4,1,13,12,4,1])
+ stage.onpointerup(penEvent(51))
+ app.render()
+ stage.onpointerdown(penEvent(76,.5))
+ assert.deepEqual(areas.at(-1),[76,12,1,1])
+ frame()
+ assert.deepEqual(areas.at(-1),[0,0,100,100])
+})
+test('筆圧0で始まった線も最初に画素が変わった時点で合成し、その後の移動はまとめる',()=>{
+ const {stage,areas,frame}=inkSession()
+ stage.onpointerdown(penEvent(23,0))
+ assert.equal(areas.length,0)
+ stage.onpointermove(penEvent(23,.5))
+ assert.deepEqual(areas,[[23,12,1,1]])
+ stage.onpointermove(penEvent(24,.6))
+ stage.onpointermove(penEvent(28,.7))
+ assert.equal(areas.length,1)
+ frame()
+ assert.equal(areas.length,2)
+ assert.deepEqual(areas.at(-1),[24,12,5,1])
+})
+test('初点用のキャンバスが使えない場合もレイヤーから合成し、非表示層は描かない',()=>{
+ const {app,stage,draws}=inkSession()
+ app.ctxOf=()=>null
+ app.layers.push({visible:false,opacity:100},{visible:true,opacity:0})
+ stage.onpointerdown(penEvent(93,.5))
+ assert.deepEqual(draws,[[false,93,12,1,1,93,12,1,1]])
+})
+test('マウスと指は従来どおりフレーム単位で合成する',()=>{
+ for(const pointerType of ['mouse','touch']){
+  const {app,stage,areas,patches,frame}=inkSession()
+  app.S.finger=true
+  const e={...penEvent(13,.2),pointerType}
+  stage.onpointerdown(e)
+  stage.onpointermove({...e,clientX:15})
+  assert.deepEqual(areas,[])
+  frame()
+  assert.deepEqual(areas,[[13,12,3,1]])
+  assert.deepEqual(patches,[])
+ }
+})
 test('同じペンで短い線を20本続けて描く。移動通知がなくても各終点に直前の筆圧が残る',()=>{
  const {stage,completed}=penSession()
  for(let i=0;i<20;i++){

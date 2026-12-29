@@ -120,6 +120,7 @@ function beginDraw(e,doc,mode){
  const g=gesture={id:e.pointerId,kind:e.pointerType,start:points[0],layer:active,s,mode,shape,points,extra,node,width:W,height:H}
  if(freehand){
   g.ink=s.effect?new WetStroke(active.ctx,s):new FreehandStroke(active.ctx,s)
+  g.ink.firstPenMark=e.pointerType==='pen'
   sampleInk(g.ink,e,()=>doc);renderInk(g.ink)
  }else if(extra)previewShape(g)
 }

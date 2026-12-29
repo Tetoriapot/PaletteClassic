@@ -13,7 +13,9 @@ class InkStroke {
     const rgb = parseInt(this.s.color.slice(1), 16);
     this.r = rgb >> 16; this.g = (rgb >> 8) & 255; this.b = rgb & 255;
     this.w = ctx.canvas.width; this.h = ctx.canvas.height;
-    this.cols = Math.ceil(this.w/128);
+    this.tileSize = 128;
+    this.offsetX = this.offsetY = 0;
+    this.cols = Math.ceil(this.w/this.tileSize);
     this.tiles = new Map(); this.pending = [];
     this.prev = null;
   }
@@ -47,7 +49,7 @@ class InkStroke {
         const t = n ? i/n : 1;
         const px = Math.floor(from.x+dx*t), py = Math.floor(from.y+dy*t);
         if (px>=0 && py>=0 && px<this.w && py<this.h) {
-          this._ink(this._tile(px>>7, py>>7),px,py,Math.round(from.a+(to.a-from.a)*t));
+          this._ink(this._tile(this._col(px),this._row(py)),px,py,Math.round(from.a+(to.a-from.a)*t));
         }
       }
     } else {
@@ -70,19 +72,24 @@ class InkStroke {
     for (const tile of this.pending) {
       this.ctx.putImageData(tile.image, tile.x, tile.y, tile.l, tile.t, tile.r-tile.l, tile.b-tile.t);
       this.dirty=extendBounds(this.dirty,tile.x+tile.l,tile.y+tile.t,tile.x+tile.r,tile.y+tile.b);
-      tile.r = tile.b = 0; tile.l = tile.t = 128;
+      tile.r = tile.b = 0; tile.l = tile.t = this.tileSize;
     }
     this.pending.length = 0;
   }
+
+  _col(x) { return Math.floor((x+this.offsetX)/this.tileSize); }
+  _row(y) { return Math.floor((y+this.offsetY)/this.tileSize); }
 
   _tile(i,j) {
     const id = j*this.cols+i;
     let tile = this.tiles.get(id);
     if (!tile) {
-      const x=i*128, y=j*128, w=Math.min(128,this.w-x), h=Math.min(128,this.h-y);
+      const size=this.tileSize, left=i*size-this.offsetX, top=j*size-this.offsetY;
+      const x=Math.max(0,left), y=Math.max(0,top);
+      const w=Math.min(left+size,this.w)-x, h=Math.min(top+size,this.h)-y;
       const image = this.ctx.getImageData(x,y,w,h);
       tile = {x,y,w,image, original:image.data.slice(), mask:new Uint8Array(w*h),
-              l:128,t:128,r:0,b:0};
+              l:size,t:size,r:0,b:0};
       this.tiles.set(id,tile);
     }
     return tile;
@@ -103,10 +110,11 @@ class InkStroke {
     const tip=this.s.tip,diamond=tip==='diamond',flat=diamond||tip==='square';
     const u=diamond?dx+dy:dx,v=diamond?dx-dy:dy;
     const span=Math.abs(u)+Math.abs(v);
-    for (let j=top>>7; j*128<bottom; j++) for (let i=left>>7; i*128<right; i++) {
+    const first=this._col(left), last=this._col(right-1), bottomRow=this._row(bottom-1);
+    for (let j=this._row(top); j<=bottomRow; j++) for (let i=first; i<=last; i++) {
       const tile = this._tile(i,j);
-      const x0=Math.max(left,tile.x), x1=Math.min(right,tile.x+128);
-      const y0=Math.max(top,tile.y), y1=Math.min(bottom,tile.y+128);
+      const x0=Math.max(left,tile.x), x1=Math.min(right,tile.x+tile.w);
+      const y0=Math.max(top,tile.y), y1=Math.min(bottom,tile.y+tile.image.height);
       for (let y=y0; y<y1; y++) {
         const py=y+.5-f.y;
         let idx=(y-tile.y)*tile.w+x0-tile.x;
@@ -184,8 +192,16 @@ class InkStroke {
 // Keep position smoothing separate from pressure response and geometric tools.
 class FreehandStroke extends InkStroke {
   point(x,y,p=1) {
-    if (!this.s.correction && !this.s.smooth) return super.point(x,y,p);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    // 細い線では始点をタイルの中央に置き、短い線が境界をまたぐのを防ぐ。
+    // 線を引いている間は同じ区切りを使い、履歴の元画素を重複させない。
+    if (!this.prev && !this.wetPath && this.s.size<=32) {
+      this.tileSize=64;
+      this.offsetX=(32-Math.floor(x))&63;
+      this.offsetY=(32-Math.floor(y))&63;
+      this.cols=Math.ceil((this.w+this.offsetX)/this.tileSize);
+    }
+    if (!this.s.correction && !this.s.smooth) return super.point(x,y,p);
     this.last={x,y,p};
     const prev=this.filtered;
     if (!prev) {

@@ -355,17 +355,28 @@ function historyStep(redo){
 }
 $('undo').onclick=()=>historyStep(false);$('redo').onclick=()=>historyStep(true)
 let rendering=false,renderArea=null,thumbFrame=0
-function flatten(ctx=composite,area=null){
- if(area){
-  ctx.save();ctx.beginPath()
-  ctx.rect(area.l,area.t,area.r-area.l,area.b-area.t);ctx.clip()
- }
- ctx.clearRect(0,0,W,H)
+let penPatch
+function flatten(ctx=composite,area=null,patch=null){
+ const x=area?area.l:0,y=area?area.t:0,w=area?area.r-x:W,h=area?area.b-y:H
+ ctx.clearRect(x,y,w,h)
  for(const l of layers)if(l.visible&&l.opacity){
-  ctx.globalCompositeOperation=l.mode;ctx.globalAlpha=l.opacity/100;ctx.drawImage(l.c,0,0)
+  ctx.globalCompositeOperation=l.mode;ctx.globalAlpha=l.opacity/100
+  if(patch&&l===active)ctx.drawImage(patch,0,0,w,h,x,y,w,h)
+  else if(area)ctx.drawImage(l.c,x,y,w,h,x,y,w,h)
+  else ctx.drawImage(l.c,0,0)
  }
- if(area)ctx.restore()
  ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'
+}
+function firstMarkPatch(ink,area){
+ // 編集中の層を直接 drawImage すると、続く書き込みで層全体のコピーが発生し得る。
+ // 1タイルに収まる初点は、ブラシが既に持っている合成済みの画素を使う。
+ if(ink.tiles.size!==1)return null
+ penPatch??=ctxOf(newCanvas(128,128))
+ if(!penPatch||penPatch.isContextLost?.())return null
+ const tile=ink.tiles.values().next().value
+ const x=area.l-tile.x,y=area.t-tile.y
+ penPatch.putImageData(tile.image,-x,-y,x,y,area.r-area.l,area.b-area.t)
+ return penPatch.canvas
 }
 function render(area=null){
  if(rendering){
@@ -378,7 +389,15 @@ function render(area=null){
  requestAnimationFrame(()=>{rendering=false;flatten(composite,renderArea);renderArea=null;window.refreshPreview()})
 }
 function renderInk(ink){
- if(ink.dirty){render(ink.dirty);ink.dirty=null}
+ if(!ink.dirty)return
+ const area=ink.dirty
+ ink.dirty=null
+ // 初点の合成は前の線の終点や全体更新の予約と分ける。筆圧0で画素が変わらなければ次の入力まで待つ。
+ if(ink.firstPenMark){
+  ink.firstPenMark=false
+  flatten(composite,area,firstMarkPatch(ink,area))
+  window.refreshPreview()
+ }else render(area)
 }
 function drawThumbnail(thumb,l){
  const k=Math.min(76/W,76/H),ctx=thumb.getContext('2d')

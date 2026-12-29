@@ -137,6 +137,43 @@ test('タイルをまたぐ短い線の更新範囲には始点と終点の両�
   ink.finish()
 })
 
+test('細い手描き線は従来のタイルの境界から始めても、小さい範囲を1回だけ読み込む',()=>{
+  const ctx=surface(320,320),reads=[]
+  const read=ctx.getImageData
+  ctx.getImageData=(x,y,w,h)=>{reads.push(w*h);return read(x,y,w,h)}
+  for(const x of [0,63,128,191,319]){
+    reads.length=0
+    const ink=new FreehandStroke(ctx,{size:6,color:'#253658',density:180,aa:true})
+    ink.point(x,128);ink.point(x<300?x+22:x-22,131)
+    assert.equal(reads.length,1)
+    assert.ok(reads[0]<=64*64)
+    ink.finish()
+  }
+})
+
+test('手描きのタイル境界、端数、折り返しで筆圧と色が変わらず、元画素に戻せる',()=>{
+  const w=267,h=143
+  for(const [x,y] of [[0,0],[127.75,63.1],[266,142]]){
+    for(const [size,aa,eraser] of [[1,false,false],[12,true,false],[32,true,true],[48,false,false]]){
+      const src=surface(w,h),dst=surface(w,h)
+      const cfg={size,aa,eraser,pressureSize:true,minSize:.25,pressureDensity:true,density:209,color:'#4520cc'}
+      const points=[[x,y,.4],[264,1,1],[2,142,.6],[134,68,.5],[x,y,.9]]
+      for(const c of [src,dst])draw(c,{size:47,density:138},[0,42],[266,102])
+      const pixels=c=>c.getImageData(0,0,w,h).data
+      const before=pixels(dst)
+      draw(src,cfg,...points)
+      const ink=new FreehandStroke(dst,cfg)
+      for(const point of points)ink.point(...point)
+      assert.deepEqual(pixels(dst),pixels(src))
+      for(const t of ink.tiles.values()){
+        dst.putImageData({data:t.original,width:t.w,height:t.original.length/(t.w*4)},t.x,t.y)
+      }
+      assert.deepEqual(pixels(dst),before)
+      ink.finish()
+    }
+  }
+})
+
 test('消しゴムは濃度に応じて透明化し、完全に消した部分には色を残さない', () => {
   const ctx = surface()
   draw(ctx, {}, [16, 16])
