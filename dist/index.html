@@ -14,15 +14,20 @@
 <link rel="stylesheet" href="./preferences.css">
 <link rel="stylesheet" href="./tools.css">
 <link rel="stylesheet" href="./theme.css">
+<link rel="stylesheet" href="./filters.css">
 </head>
 <body>
 <header id="top">
  <div class="brand"><img src="./icon.svg" alt="">Palette <span>Classic</span></div>
  <i class="sep"></i>
- <button id="files" class="textmenu" data-menu="file">ファイル</button>
- <button class="textmenu" data-menu="edit">編集</button>
- <button class="textmenu" data-menu="view">表示</button>
- <button class="textmenu" data-menu="environment" aria-haspopup="true">環境</button>
+ <nav id="mainMenus" aria-label="メニュー">
+  <button id="files" class="textmenu" data-menu="file">ファイル</button>
+  <button class="textmenu" data-menu="edit">編集</button>
+  <button class="textmenu" data-menu="view">表示</button>
+  <button class="textmenu" data-menu="color" aria-controls="menu" aria-expanded="false">カラー</button>
+  <button class="textmenu" data-menu="draw" aria-controls="menu" aria-expanded="false">描写</button>
+  <button class="textmenu" data-menu="environment" aria-haspopup="true">環境</button>
+ </nav>
  <i class="sep menus"></i>
  <button id="undo" data-ico="undo" title="元に戻す"></button><button id="redo" data-ico="redo" title="やり直す"></button>
  <div class="grow"></div>
@@ -138,13 +143,15 @@
 <div id="shield" hidden></div><div id="menu" hidden></div>
 <div id="floaters"></div>
 <dialog id="dialog" aria-labelledby="title"><form method="dialog" id="form"><div class="heading"><h2 id="title"></h2><button type="button" data-ico="x" id="cancel" title="閉じる"></button></div><div id="content"></div><div id="actions"></div></form></dialog>
-<template id="releaseNotes" data-release="2026-12-29-zoom">
+<template id="releaseNotes" data-release="2026-12-29-color-outline">
  <div id="pendingUpdate" role="status" hidden>
   <strong>新版を使う準備ができました</strong>
   <p>作品の保存を確認し、Palette Classicのタブとアプリをすべて閉じてから開き直してください。</p>
  </div>
  <article class="release">
   <time datetime="2026-12-29">2026年12月29日</time>
+  <h3>カラー効果と縁取り</h3>
+  <p>上部の「カラー」で12種類の色効果を選べます。「描写」→「縁取り」では、太さと色を調整し、縁の形を決めるレイヤーを選べます。</p>
   <h3>拡大表示のぼやけ対策</h3>
   <p>鉛筆で描いた1pxの線の輪郭がはっきり見えるように、100%を超える倍率では隣の画素の色を混ぜずに拡大します。作品の画素やブラシの設定は変わりません。</p>
   <h3>形状・パレット・筆圧の折りたたみ</h3>
@@ -178,5 +185,7 @@
 <script src="./view.js"></script>
 <script src="./files.js"></script>
 <script src="./resize.js"></script>
+<script src="./filters.js"></script>
+<script src="./filter-dialog.js"></script>
 </body>
 </html>

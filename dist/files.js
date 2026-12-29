@@ -151,17 +151,27 @@ $('help').onclick=()=>{
  '<h3>サイズと表示倍率を変える</h3><p>作品名の横にある寸法をタップします。「キャンバス」では絵の位置を決めて余白を調整できます。外にはみ出す部分は切り取られます。「画像の拡大・縮小」では全レイヤーを一緒に変形します。表示倍率だけを変えるときは画面下の％をタップしてください。</p>'+
  '<h3>ブラシを登録する</h3><p>数値をタップしてサイズ 1〜512 px、濃度 0〜255 を入力します。「＋ 登録」を押して枠を選ぶか、枠を長押しすると上書きできます。上段はサイズ、下段は濃度です。</p>'+
  '<h3>線を調整する</h3><p>筆圧Sで太さ、筆圧Aで濃度を変えられます。右下の「筆圧」でそれぞれの最小値と最大値を指定します。「形状/柔」は縁をぼかし、「曲線」は線の角を丸めます。「補正」を上げると手ブレを抑えます。ドット絵では「形状/柔」と「曲線」をオフにし、「補正」を0にします。</p>'+
- '<h3>色と補助線</h3><p>「カラー」で拡張パレットを選び、右の2列で色相、左のマスで描画色を選びます。「環境」から背景色やグリッドの間隔、色、表示条件を変えられます。</p>'+
+ '<h3>色と補助線</h3><p>右側の「カラー」で拡張パレットを選び、右の2列で色相、左のマスで描画色を選びます。「環境」から背景色やグリッドの間隔、色、表示条件を変えられます。</p>'+
+ '<h3>色を調整する・縁を付ける</h3><p>変更するレイヤーを選び、上部の「カラー」か「描写」→「縁取り」を開きます。縁だけを別に描くには、空のレイヤーを選んでから「判定レイヤー」に元の絵を指定します。選択範囲があるときは、その内側だけが変わります。</p>'+
  '<h3>ペンと指の使い分け</h3><p>初めてペンを検出すると指が移動用になります。「指で描く」で切り替えられます。ドット絵の場合はアンチエイリアスと筆圧をオフにします。</p>'+
  '<h3>画面を動かす</h3><p>2本指で拡大・移動・回転、2本指タップで取り消し、3本指タップでやり直し。下の全体表示で向きを戻します。小さな画面では左右上のボタンでパネルを開きます。</p>'+
  '<h3>資料と仕上がりを見る</h3><p>上部の画像アイコンは資料用、目のアイコンは作品用です。小窓の上部をドラッグして移動し、右下でサイズを調整します。小窓のスポイトで色を拾えます。</p>'+
  '<h3>作品を残す</h3><p>このブラウザに最後の1作品を自動保存します。新規作成や別の作品を開く前に「保存」からレイヤー付きの作品ファイルを書き出してください。資料と履歴は含みません。</p>'+
  '<h3>キーボード</h3><p>B ペン ／ E 消しゴム ／ I スポイト ／ G 塗りつぶし ／ 空白キーで移動 ／ [ ] サイズ変更 ／ X 色交換 ／ 0 全体表示</p>')
 }
-function hideMenu(){hideZoom();$('menu').hidden=$('shield').hidden=true;document.querySelectorAll('[data-menu]').forEach(b=>b.classList.remove('active'))}
+function hideMenu(){
+ const keyboard=$('menu').contains(document.activeElement)
+ hideZoom();$('menu').hidden=$('shield').hidden=true
+ for(const b of document.querySelectorAll('[data-menu].active')){
+  b.classList.remove('active');b.setAttribute('aria-expanded','false')
+  if(keyboard)b.focus({preventScroll:true})
+ }
+}
 $('shield').onpointerdown=e=>{e.preventDefault();hideMenu()}
 function showMenu(el){
  const actions={
+  color:colorMenuItems(),
+  draw:[['circle','縁取り',()=>filterDialog('outline')]],
   environment:[['sliders','環境設定',environmentDialog],['grid','グリッド設定',gridDialog],null,...gridMenuItems()],
   file:[['fileplus','新規キャンバス',newDialog],['expand','サイズ変更',()=>sizeDialog()],['open','作品・画像を開く',()=>pickFile(false)],['import','画像をレイヤーに追加',()=>pickFile(true)],null,['save','保存・書き出し',saveDialog],['image','サンプルを開く',()=>confirmReplace(loadExample)],null,['help','使い方',()=>$('help').click()]],
   edit:[['undo','元に戻す',()=>historyStep(false),!past.length],['redo','やり直す',()=>historyStep(true),!future.length],null,['rect','キャンバスサイズ変更',()=>sizeDialog()],['expand','画像の拡大・縮小',()=>sizeDialog('scale')],null,['copy','レイヤーを複製',()=>addLayer(true)],['clear',$('clearLayer').title,()=>$('clearLayer').click(),active?.locked],['pencil','作品名を変更',()=>rename(false)]],
@@ -172,13 +182,17 @@ function showMenu(el){
  menu.replaceChildren()
  for(const row of actions[el.dataset.menu]){
   if(!row){menu.append(document.createElement('hr'));continue}
-  const b=document.createElement('button');b.innerHTML=icon(row[0])+row[1]
+  const b=document.createElement('button')
+  if(row[0])b.innerHTML=icon(row[0])
+  b.append(row[1])
   if(row.length>4)setActive(b,row[4])
   b.onclick=()=>{hideMenu();row[2]()};b.disabled=!!row[3];menu.append(b)
  }
- el.classList.add('active');menu.hidden=$('shield').hidden=false
+ el.classList.add('active');el.setAttribute('aria-expanded','true');menu.hidden=$('shield').hidden=false
  const area=$('studio').getBoundingClientRect()
  menu.style.left=Math.max(area.left+4,Math.min(r.x,area.right-menu.offsetWidth-4))+'px';menu.style.top=(r.bottom+3)+'px'
+ menu.scrollTop=0
+ menu.querySelector('button:not(:disabled)')?.focus({preventScroll:true})
 }
 document.querySelectorAll('[data-menu]').forEach(el=>el.onclick=()=>{if(ready)showMenu(el)})
 function status(text,ok=false){

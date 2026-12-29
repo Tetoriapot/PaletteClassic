@@ -1,0 +1,62 @@
+#mainMenus{display:contents}
+@media(max-width:1230px){
+ #top .showViewer span{display:none}
+}
+@media(max-width:1020px){
+ #top .brand{font-size:0;gap:0}
+}
+@media(max-width:895px){
+ #top #autosave{font-size:0;margin-left:2px;gap:0}
+ #top .sep{display:none}
+ #top .textmenu{padding-inline:5px}
+}
+@media(max-width:780px){
+ :root{--bar:86px}
+ #top{flex-wrap:wrap;gap:0;align-content:center;padding:0 7px}
+ #top .brand{display:none}
+ #mainMenus{display:flex;flex:0 0 100%;gap:1px}
+ #top #mainMenus .textmenu{display:inline-flex;min-width:0;flex:auto;padding:0 2px;height:39px}
+}
+dialog.filterDialog{width:min(664px,96vw)}
+#filterBody{display:grid;grid-template-columns: minmax(0,1fr) minmax(300px,1.36fr);align-items:center;gap:22px}
+#filterPreview{display:grid;place-items:center;aspect-ratio:1;overflow:hidden;border-radius:8px;border:1px solid var(--line)}
+#fx-image{width:100%;height:100%;min-width:0;min-height:0;object-fit:contain}
+#filterFields{display:grid;gap:10px;min-width:0}
+#fx-scope{font-size:13px;color:var(--muted);overflow-wrap:anywhere;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.filterParam,.filterField{display:grid;align-items:center;gap:10px;grid-template-columns:7em minmax(0,1fr) 72px}
+.filterField{grid-template-columns:7em minmax(0,1fr) auto}
+.filterField>:nth-child(2):last-child{grid-column:2/-1}
+#filterFields label{font-size:14px}
+#filterFields input[type=color]{width:52px;justify-self:end;padding:2px;background:var(--base);border:1px solid var(--line);border-radius:6px;cursor:pointer}
+#filterFields input.colorCode{width:94px;text-align:center;cursor:text;color:var(--ink);font:14px monospace}
+#filterFields input:invalid{border-color:var(--error,#b12b29)}
+#filterFields p{font-size:13px;color:var(--muted);margin:0}
+#filterFields #fx-error{color:var(--error,#a32028)}
+.filterCheck{display:flex;align-items:center;gap:7px;cursor:pointer;min-height:36px}
+#form .filterCheck input{width:18px;height:18px;min-height:0;accent-color:var(--accent)}
+.filterDialog #actions{flex-wrap:wrap;align-items:center;padding-top:12px;border-top:1px solid var(--line)}
+#actions .filterCheck{margin-right:auto}
+#fx-reset{color:var(--accent)}
+.filterDialog #yes{min-width:88px}
+@media(max-width:600px){
+ dialog.filterDialog{padding:14px}
+ .filterDialog .heading{margin-bottom:8px}
+ #filterBody{grid-template-columns:1fr;gap:12px}
+ #filterPreview{width:min(100%,220px,30dvh);justify-self:center}
+ #filterFields{gap:6px}
+ .filterParam,.filterField{gap:6px;grid-template-columns:6.5em minmax(0,1fr) 66px;font-size:14px}
+ .filterField{grid-template-columns:6.5em minmax(0,1fr) auto}
+ #filterFields label{font-size:13px}
+ .filterDialog #actions{margin-top:12px;gap:4px;padding-top:6px}
+ .filterDialog #actions .filterCheck{flex-basis:100%}
+}
+@media(max-width:380px){
+ #filterFields .filterField:has(.colorCode){grid-template-columns:3em minmax(0,1fr) auto}
+}
+@media(max-width:600px) and (max-height:690px){
+ dialog.filterDialog{padding:10px 12px;max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 12px)}
+ #filterPreview{width:min(22dvh,128px)}
+ #filterBody{gap:6px}
+ #filterFields{gap:4px}
+ .filterDialog #actions{margin-top:6px}
+}
