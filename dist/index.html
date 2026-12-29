@@ -38,7 +38,7 @@
  <aside class="left" id="left">
   <section id="toolPanel"><div class="heading"><h2>ツール</h2><span class="caption" id="toolName">ペン</span></div>
    <div id="tools" role="group" aria-label="ツール"></div>
-   <div class="heading" id="shapeHead"><h3>形状</h3><span class="caption" id="shapeName"></span></div>
+   <h3 class="heading" id="shapeHead"><button type="button" class="fold" aria-expanded="true" aria-controls="shapes">形状<span class="caption" id="shapeName"></span></button></h3>
    <div id="shapes" role="group" aria-label="形状"></div>
    <div id="toolOptions"></div>
   </section>
@@ -116,7 +116,7 @@
     <button id="fg" title="色を選択"><input type="color" aria-label="描画色" id="nativeColor"></button><input id="hex" maxlength="7" aria-label="カラーコード" autocapitalize="characters" spellcheck="false">
     <div class="grow"></div><button id="black" title="黒と白に戻す" data-ico="bw"></button><button id="swap" data-ico="swap" title="直前の色と交換"></button><div id="previous"></div>
    </div>
-   <div class="heading paletteTitle"><h3>パレット</h3><button class="small" id="savecolor" data-ico="plus" title="現在の色をパレットに追加"></button></div>
+   <div class="heading paletteTitle"><h3 class="grow"><button type="button" class="fold" aria-expanded="true" aria-controls="swatches">パレット</button></h3><button class="small" id="savecolor" data-ico="plus" title="現在の色をパレットに追加"></button></div>
    <div id="swatches"></div>
   </section>
   <section id="layers">
@@ -127,21 +127,26 @@
    <div id="layerList"></div>
    <div class="row layerFoot"><button data-ico="up" id="up" title="一つ上へ"></button><button data-ico="down" id="down" title="一つ下へ"></button><div class="grow"></div><button data-ico="clear" id="clearLayer" title="レイヤーをクリア"></button><button data-ico="import" id="import" title="画像をレイヤーに追加"></button></div>
   </section>
-  <button id="pressureRange" data-ico="sliders" aria-haspopup="dialog" aria-label="筆圧の設定" aria-describedby="pressureSummary">
-   筆圧<span id="pressureSummary"><span>太さ</span><span id="sizeRange"></span><span>濃度</span><span id="densityRange"></span></span>
-  </button>
+  <div id="pressureBar">
+   <button type="button" class="fold" aria-expanded="true" aria-controls="pressureSummary" aria-label="筆圧の範囲" title="筆圧の範囲を開閉"></button>
+   <button id="pressureRange" data-ico="sliders" aria-haspopup="dialog" aria-label="筆圧の設定" aria-describedby="pressureSummary">
+    筆圧<span id="pressureSummary"><span>太さ</span><span id="sizeRange"></span><span>濃度</span><span id="densityRange"></span></span>
+   </button>
+  </div>
  </aside>
 </main>
 <div id="shield" hidden></div><div id="menu" hidden></div>
 <div id="floaters"></div>
 <dialog id="dialog" aria-labelledby="title"><form method="dialog" id="form"><div class="heading"><h2 id="title"></h2><button type="button" data-ico="x" id="cancel" title="閉じる"></button></div><div id="content"></div><div id="actions"></div></form></dialog>
-<template id="releaseNotes" data-release="2026-12-29-pencil-input">
+<template id="releaseNotes" data-release="2026-12-29-fold">
  <div id="pendingUpdate" role="status" hidden>
   <strong>新版を使う準備ができました</strong>
   <p>作品の保存を確認し、Palette Classicのタブとアプリをすべて閉じてから開き直してください。</p>
  </div>
  <article class="release">
   <time datetime="2026-12-29">2026年12月29日</time>
+  <h3>形状・パレット・筆圧の折りたたみ</h3>
+  <p>見出しの左にある矢印で個別に開閉でき、次回もその状態で起動します。閉じたままでも、パレットの「＋」で色を追加したり、右下の「筆圧」で設定を変更したりできます。</p>
   <h3>連続入力時の線の抜け対策</h3>
   <p>Apple Pencilで素早く書いたときに描き始めの通知が届かなくても、ペン先の接触を最初に確認できた位置から線を描きます。</p>
   <h3>短い線の描き始め</h3>

@@ -3,12 +3,16 @@
 #penOptions label span{font-size:12px;color:var(--muted)}
 #penOptions input,#content .envCheck input{width:17px;height:17px;min-height:0;flex:none;accent-color:var(--accent);cursor:pointer}
 #correction{width:54px;font-size:14px;padding:3px 20px 3px 6px;background-position:center right 3px}
-#right{scroll-padding-bottom:54px}
-#pressureRange{flex:none;position:sticky;bottom:0;min-height:54px;border-top:1px solid var(--line);border-radius:0;background:var(--base);padding-inline:var(--pad);color:var(--accent);font-weight:600}
-#pressureRange:hover{background:var(--tint)}
-#pressureRange:focus-visible{outline-offset:-3px}
-#pressureRange::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
-#pressureSummary{display:grid;grid-template-columns:auto auto;gap:1px 8px;margin-left:auto;margin-right:4px;font-size:12px;font-weight:500;color:var(--ink);text-align:right}
+#right{--pressure-height:54px;scroll-padding-bottom:var(--pressure-height)}
+#right:has(#pressureSummary[hidden]){--pressure-height:36px}
+#pressureBar{flex:none;display:flex;position:sticky;bottom:0;min-height:var(--pressure-height);border-top:1px solid var(--line);background:var(--base)}
+#pressureBar button{height:auto;border-radius:0;color:var(--accent)}
+#pressureBar button:hover{background:var(--tint)}
+#pressureBar button:focus-visible{outline-offset:-3px}
+#pressureBar .fold{width:calc(var(--pad) + 24px);min-width:36px}
+#pressureRange{flex:1;justify-content:space-between;padding:0 var(--pad) 0 0;font-weight:600}
+#pressureRange .ico{order:1;width:17px;height:17px}
+#pressureSummary{display:grid;grid-template-columns:auto auto;gap:1px 8px;font-size:12px;font-weight:500;color:var(--ink);text-align:right}
 #pressureSummary span:nth-child(odd){color:var(--muted)}
 .pressureGrid{display:grid;grid-template-columns:minmax(105px,1.5fr) repeat(2,minmax(0,1fr));align-items:center;gap:10px 12px;margin:12px 0 16px}
 .pressureGrid>span{font-size:13px;color:var(--muted);text-align:center}

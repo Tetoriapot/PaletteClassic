@@ -344,6 +344,7 @@ window.addEventListener('blur',endInput)
 window.addEventListener('keydown',e=>{
  if($('dialog').open||/INPUT|SELECT|TEXTAREA/.test(e.target.nodeName))return
  const key=e.key.toLowerCase(),cmd=e.metaKey||e.ctrlKey
+ if((key===' '||key==='enter')&&e.target.closest?.('.fold,#savecolor,#pressureRange'))return
  if(key===' '&&e.target.closest?.('#extendedPalette,#tools,#shapes,#toolOptions,#pathActions'))return
  if(cmd&&key==='d'){e.preventDefault();$('clearRegion').click();return}
  if(key==='enter'&&pathDraft&&!e.target.closest?.('#pathActions')){e.preventDefault();$('pathApply').click();return}

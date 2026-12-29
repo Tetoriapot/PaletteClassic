@@ -30,6 +30,38 @@ test('新しい設定がない端末では従来の初期値を使い、不正�
  assert.deepEqual([s.soft,s.smooth,s.correction,s.pressure,s.colorMode,s.paletteHue,...s.presets[0]],
   [true,true,0,false,'extended',null,37,122])
 })
+test('形状、パレット、筆圧は初期状態で開き、保存値が不正な項目だけ開いた状態に戻す',()=>{
+ const {S,readPrefs}=vm.runInNewContext(section(app,'const chips=','let storedPrefs')+';({S,readPrefs})')
+ readPrefs({presets:[[37,122]]})
+ assert.deepEqual({...S.collapsed},{shapes:false,swatches:false,pressureSummary:false})
+ readPrefs({collapsed:{shapes:true,swatches:'true',pressureSummary:true,other:true}})
+ assert.deepEqual({...S.collapsed},{shapes:true,swatches:false,pressureSummary:true})
+ assert.deepEqual([...S.presets[0]],[37,122])
+})
+test('見出しごとに表示と読み上げの状態を切り替え、起動時は設定を書き込まない',()=>{
+ const {S,readPrefs}=vm.runInNewContext(section(app,'const chips=','let storedPrefs')+';({S,readPrefs})')
+ readPrefs({collapsed:{swatches:true}})
+ const ids=Object.keys(S.collapsed)
+ const panels=Object.fromEntries(ids.map(id=>[id,{}]))
+ const buttons=ids.map(id=>({getAttribute:key=>key==='aria-controls'?id:null,setAttribute(k,v){this[k]=v}}))
+ const saved=[]
+ const state={S,$:id=>panels[id],document:{querySelectorAll:()=>buttons},prefs:()=>saved.push({...S.collapsed})}
+ vm.runInNewContext(section(app,"for(const button of document.querySelectorAll('aside .fold'))",'function meter('),state)
+ function check(){
+  for(const [i,id] of ids.entries()){
+   assert.equal(panels[id].hidden,S.collapsed[id])
+   assert.equal(buttons[i]['aria-expanded'],String(!panels[id].hidden))
+  }
+ }
+ check()
+ assert.equal(saved.length,0)
+ for(const button of buttons){button.onclick();check()}
+ assert.deepEqual(saved,[
+  {shapes:true,swatches:true,pressureSummary:false},
+  {shapes:true,swatches:false,pressureSummary:false},
+  {shapes:true,swatches:false,pressureSummary:true}
+ ])
+})
 test('表示モードはライトが初期値。既読の更新情報と配色を復元し、ブラシや背景色を保持する',()=>{
  const {S,readPrefs}=vm.runInNewContext(section(app,'const chips=','let storedPrefs')+';({S,readPrefs})')
  readPrefs({theme:'invalid',seenRelease:{},presets:[[37,122]]})

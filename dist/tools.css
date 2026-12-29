@@ -1,7 +1,7 @@
 #tools,#shapes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
 #tools button,#shapes button{min-width:0;padding:0}
 #tools button{height:40px}
-#shapeHead{height:26px;margin:10px 0 5px}
+#shapeHead{height:34px;margin:4px 0 3px}
 #shapes button{height:33px;color:#50546b;border-color:#e4e6ef}
 #shapes button.active,#navigationTools button.active{color:var(--accent);border-color:#adadee}
 #tool-solidRect .ico,#tool-solidCircle .ico{fill:currentColor}
@@ -47,7 +47,7 @@ body:has(#pathActions:not([hidden])) #toast{bottom:calc(115px + env(safe-area-in
  #tools button{height:35px}
  #shapes button{height:29px}
  #shapes,#tools{gap:3px}
- #shapeHead{margin:5px 0 3px}
+ #shapeHead{margin:2px 0}
  #toolPanel,#control,#settings{padding-block:8px}
 }
 @media(max-width:1140px){
