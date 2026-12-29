@@ -88,3 +88,44 @@ test('縁取りの太さ、判定元と適用先の分離、切り抜き、選�
   assert.deepEqual(out,src)
  }
 })
+
+test('カラーの確定前は表示合成だけを差し替え、オフとキャンセルで元に戻す',()=>{
+ const original={data:Uint8ClampedArray.of(10,60,180,255)}
+ const active={name:'絵',visible:true,opacity:60,mode:'multiply',c:original}
+ const layers=[{visible:true,opacity:100,mode:'source-over',c:'背景'},active,
+  {visible:false,opacity:100,c:'非表示'},{visible:true,opacity:100,mode:'screen',c:'光'}]
+ const draws=[],composite={
+  clearRect(){draws.length=0},
+  drawImage(image){draws.push([image,this.globalAlpha,this.globalCompositeOperation])}
+ }
+ const canvas={isConnected:true,getContext:()=>({putImageData(image){canvas.pixels=[...image.data]}})}
+ const toggle={checked:true},actions={replaceChildren(){}}
+ const elements={'fx-image':canvas,'fx-preview':toggle,'fx-scope':{},'fx-error':{},yes:{},form:{},cancel:{before(){}},actions}
+ let tick,close,zoomUpdates=0,previews=0
+ const app=read('app.js')
+ const flatten=app.slice(app.indexOf('function flatten('),app.indexOf('function firstMarkPatch('))
+ vm.runInNewContext(flatten+read('filter-dialog.js')+";filterDialog('negative')",{
+  W:1,H:1,active,layers,composite,zoomContext:{},drawZoom(){zoomUpdates++},
+  window:{refreshPreview(){previews++}},PixelFilters:fx,S:{},pathDraft:null,region:null,
+  editable:()=>true,entire:()=>({parts:[{pix:original}]}),
+  ImageData:class{data=new Uint8ClampedArray(4)},
+  $:id=>elements[id],icon:()=>'',modal(){},document:{createElement:()=>({setAttribute(){},remove(){}})},
+  content:{querySelectorAll:()=>[],replaceChildren(){}},
+  dialog:{open:true,classList:{add(){},remove(){}},addEventListener(type,fn){if(type==='close')close=fn}},
+  requestAnimationFrame(fn){tick=fn;return 1},cancelAnimationFrame(){tick=null}
+ })
+ const expected=source=>[['背景',1,'source-over'],[source,.6,'multiply'],['光',1,'screen']]
+ tick()
+ assert.deepEqual(draws,expected(canvas))
+ assert.deepEqual(canvas.pixels,[245,195,75,255])
+ toggle.checked=false;toggle.onchange();tick()
+ assert.deepEqual(draws,expected(original))
+ assert.deepEqual(canvas.pixels,[10,60,180,255])
+ toggle.checked=true;toggle.onchange();tick()
+ assert.deepEqual(draws,expected(canvas))
+ toggle.checked=false;toggle.onchange();close()
+ assert.equal(tick,null)
+ assert.deepEqual(draws,expected(original))
+ assert.deepEqual([...active.c.data],[10,60,180,255])
+ assert.equal(zoomUpdates,4);assert.equal(previews,4)
+})

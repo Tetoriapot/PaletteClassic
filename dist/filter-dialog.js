@@ -62,12 +62,18 @@ function filterDialog(kind){
  }catch{return toast('画像を読み取れません。ほかのウインドウを閉じて再度お試しください')}
  modal(title,'<div id="filterBody"><div id="filterPreview" class="checkers">'+
   '<canvas id="fx-image" aria-label="適用先レイヤーのプレビュー"></canvas></div>'+
-  '<div id="filterFields"><div id="fx-scope"></div>'+filterControls(kind,fields)+
-  '<p id="fx-error" role="alert" hidden></p></div></div>','OK',apply)
+  '<div><div id="fx-scope"></div><label class="filterCheck"><input id="fx-preview" type="checkbox" checked>プレビュー</label></div></div>'+
+  '<div id="filterFields">'+filterControls(kind,fields)+
+  '<p id="fx-error" role="alert" hidden></p></div>','OK',apply)
  dialog.classList.add('filterDialog')
+ const move=document.createElement('button')
+ move.type='button';move.id='fx-move';move.className='small'
+ move.innerHTML=icon('swap')+'<span>位置切替</span>'
+ move.setAttribute('aria-label','位置切替（設定画面を反対側に移動）')
+ move.onclick=()=>dialog.classList.toggle('filterOpposite')
+ $('cancel').before(move)
  $('fx-scope').textContent='適用先　'+target.name+(mask?'（選択範囲内）':'')
- $('actions').insertAdjacentHTML('afterbegin','<label class="filterCheck"><input id="fx-preview" type="checkbox" checked>プレビュー</label>'+
-  (fields.length||tint?'<button type="button" id="fx-reset">リセット</button>':''))
+ if(fields.length||tint)$('actions').insertAdjacentHTML('afterbegin','<button type="button" id="fx-reset">リセット</button>')
  const canvas=$('fx-image'),preview=$('fx-preview'),message=$('fx-error')
  canvas.width=W;canvas.height=H
  if(W<=canvas.clientWidth&&H<=canvas.clientHeight)canvas.style.imageRendering='pixelated'
@@ -79,7 +85,7 @@ function filterDialog(kind){
   swatch.classList.add('colorCode');swatch.maxLength=7
   swatch.pattern='#[0-9a-fA-F]{6}';swatch.required=true
  }
- let frame=0,dirty=true,fieldMap=null,reference=null
+ let frame=0,dirty=true,fieldMap=null,reference=null,showing=false
  let hasColor=false
  if(!outline){
   for(let i=3;i<source.data.length;i+=4){
@@ -132,17 +138,35 @@ function filterDialog(kind){
   }
   error('');dirty=!render;return true
  }
- function refresh(){
-  dirty=true
+ // 小窓の描画バッファは原寸。表示の合成時だけ選択レイヤーと差し替え、保存元の画素には触れない。
+ function restoreCanvas(){
+  if(!showing)return
+  showing=false
+  flatten();window.refreshPreview()
+ }
+ function queuePreview(){
   if(frame)return
   frame=requestAnimationFrame(()=>{
    frame=0
    if(!dialog.open||!canvas.isConnected)return
    try{
-    const valid=compute(preview.checked)
-    ctx.putImageData(valid&&preview.checked?result:source,0,0)
-   }catch{error('プレビューを表示できません。ほかのウインドウを閉じて再度お試しください。')}
+    const show=compute(preview.checked)&&preview.checked
+    if(!ctx||ctx.isContextLost?.())throw Error()
+    ctx.putImageData(show?result:source,0,0)
+    if(show){
+     showing=true
+     flatten(composite,null,canvas)
+     window.refreshPreview()
+    }else restoreCanvas()
+   }catch{
+    restoreCanvas()
+    error('プレビューを表示できません。ほかのウインドウを閉じて再度お試しください。')
+   }
   })
+ }
+ function refresh(){
+  dirty=true
+  queuePreview()
  }
  function apply(){
   if(!editable()||target!==active||target.locked||!target.visible||!target.opacity||source.width!==W||source.height!==H){
@@ -158,6 +182,7 @@ function filterDialog(kind){
    target.ctx.putImageData(result,0,0)
   }catch{return error('適用できません。ほかのウインドウを閉じて再度お試しください。')}
   record(before);edited()
+  showing=false
   return true
  }
  for(const [id] of fields){
@@ -178,14 +203,13 @@ function filterDialog(kind){
  }
  if(tint)field('foreground').oninput=field('background').oninput=refresh
  if(field('reset'))field('reset').onclick=reset
- preview.onchange=()=>{
-  if(dirty)refresh()
-  else if(ctx)ctx.putImageData(preview.checked?result:source,0,0)
- }
+ preview.onchange=queuePreview
  dialog.addEventListener('close',()=>{
-  cancelAnimationFrame(frame);canvas.width=0
+  cancelAnimationFrame(frame)
+  restoreCanvas()
+  canvas.width=0;move.remove()
   if(!canvas.isConnected)return
-  dialog.classList.remove('filterDialog')
+  dialog.classList.remove('filterDialog','filterOpposite')
   $('form').onsubmit=null
   content.replaceChildren();$('actions').replaceChildren()
  },{once:true})
