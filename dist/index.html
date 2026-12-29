@@ -76,7 +76,8 @@
    <button id="showRight" data-ico="layers" title="カラー・レイヤー"></button>
   </div>
   <div id="stage" tabindex="-1" aria-label="描画領域">
-   <div id="sheet" class="checkers"><canvas id="display"></canvas>
+   <div id="sheet" class="checkers"><canvas id="display"></canvas></div>
+   <canvas id="zoomPixels" width="0" height="0" hidden aria-hidden="true"></canvas>
     <svg id="guides" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
      <defs>
       <linearGradient id="linePaint" gradientUnits="userSpaceOnUse"></linearGradient>
@@ -86,7 +87,6 @@
      <path id="regionBand"/><path id="regionBase"/><path id="regionEdge"/><path id="shapeBody"/><path id="pathBase"/><path id="pathEdge"/>
      <path id="handles"/><g id="nodes"></g>
     </svg>
-   </div>
    <canvas id="gridOverlay" hidden aria-hidden="true"></canvas>
    <div id="cursor"></div>
   </div>
@@ -138,13 +138,15 @@
 <div id="shield" hidden></div><div id="menu" hidden></div>
 <div id="floaters"></div>
 <dialog id="dialog" aria-labelledby="title"><form method="dialog" id="form"><div class="heading"><h2 id="title"></h2><button type="button" data-ico="x" id="cancel" title="閉じる"></button></div><div id="content"></div><div id="actions"></div></form></dialog>
-<template id="releaseNotes" data-release="2026-12-29-fold">
+<template id="releaseNotes" data-release="2026-12-29-zoom">
  <div id="pendingUpdate" role="status" hidden>
   <strong>新版を使う準備ができました</strong>
   <p>作品の保存を確認し、Palette Classicのタブとアプリをすべて閉じてから開き直してください。</p>
  </div>
  <article class="release">
   <time datetime="2026-12-29">2026年12月29日</time>
+  <h3>拡大表示のぼやけ対策</h3>
+  <p>鉛筆で描いた1pxの線の輪郭がはっきり見えるように、100%を超える倍率では隣の画素の色を混ぜずに拡大します。作品の画素やブラシの設定は変わりません。</p>
   <h3>形状・パレット・筆圧の折りたたみ</h3>
   <p>見出しの左にある矢印で個別に開閉でき、次回もその状態で起動します。閉じたままでも、パレットの「＋」で色を追加したり、右下の「筆圧」で設定を変更したりできます。</p>
   <h3>連続入力時の線の抜け対策</h3>

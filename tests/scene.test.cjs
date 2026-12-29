@@ -121,6 +121,46 @@ test('左右反転・回転中のズームでも基準点と作品サイズが�
    assert.equal(app.W,1920);assert.equal(app.H,1440)
  }
 })
+function zoomSession(){
+ const draws=[],clips=[],canvas={width:0,height:0,getContext:()=>ctx}
+ const display={style:{},width:1440,height:1440}
+ const ctx={canvas,resetTransform(){},scale(){},rotate(){},translate(){},save(){},restore(){},
+  getTransform:()=>({a:0,b:-54.4,c:-54.4,d:0,e:930.4,f:518.6}),setTransform(){},
+  beginPath(){},rect(...args){clips.push(args)},clip(){},clearRect(){},
+  drawImage(source,x,y){assert.equal(source,display);draws.push([x,y,this.imageSmoothingEnabled])}}
+ const app={display,W:1440,H:1440,V:{z:27.2,x:0,y:0,a:0,flip:false},window:{devicePixelRatio:2},
+  $:id=>{assert.equal(id,'zoomPixels');return canvas},layers:[],composite:{clearRect(){}}}
+ vm.runInNewContext(extract(read('dist/app.js'),'let penPatch','function firstMarkPatch(')+
+  extract(read('dist/preferences.js'),'function sizeViewport(','function gridMenuItems(')+
+  extract(read('dist/view.js'),'function updateZoom(','function updateView('),app)
+ return {app,canvas,draws,clips}
+}
+test('2720%でも表示用キャンバスは画面の大きさに収め、補間せずに合成結果を表示する',()=>{
+ const {app,canvas,draws}=zoomSession()
+ app.updateZoom(850,779)
+ assert.deepEqual([canvas.hidden,canvas.width,canvas.height],[false,1700,1558])
+ assert.deepEqual(draws,[[0,0,false]])
+ app.V.z=1.25;app.updateZoom(510,1170)
+ assert.deepEqual([canvas.width,canvas.height],[1020,2340])
+ assert.deepEqual(draws.at(-1),[0,0,false])
+ app.V.z=1;app.updateZoom(510,1170);app.flatten()
+ assert.ok(canvas.hidden&&canvas.width===0)
+ assert.equal(app.display.style.visibility,'')
+ assert.deepEqual([app.display.width,app.display.height,draws.length],[1440,1440,2])
+})
+test('回転・反転した拡大表示で1画素の変更を画面の整数境界まで更新し、別の出力には反応しない',()=>{
+ const {app,canvas,clips,draws}=zoomSession()
+ app.updateZoom(850,779)
+ app.flatten(app.composite,{l:3,t:8,r:4,b:9})
+ assert.deepEqual(clips,[[440,301,56,55]])
+ app.flatten({clearRect(){}})
+ assert.equal(draws.length,2)
+ canvas.getContext=()=>null
+ app.updateZoom(850,779)
+ assert.ok(canvas.hidden)
+ assert.equal(app.display.style.visibility,'')
+ assert.equal(app.display.style.imageRendering,'pixelated')
+})
 test('ペン接触中だけ指の操作を抑え、ペンとマウスの入力は保つ',()=>{
  const view=read('dist/view.js')
  const app={penPointer:null,clamp:(v,a,b)=>Math.min(b,Math.max(a,v))}

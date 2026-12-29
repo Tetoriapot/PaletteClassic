@@ -18,11 +18,49 @@ function fitLevel(){
  const pad=stage.clientWidth<600?30:54
  return Math.max(.01,Math.min((stage.clientWidth-pad)/W,(stage.clientHeight-pad)/H,8))
 }
+// 親要素のCSS拡大で画素が補間される端末でも、画面に収まる範囲を原寸の合成結果から直接描く。
+function updateZoom(width,height){
+ const canvas=$('zoomPixels')
+ zoomContext=null
+ if(V.z>1&&width&&height){
+  sizeViewport(canvas,width,height)
+  const ctx=canvas.getContext('2d')
+  if(ctx&&!ctx.isContextLost?.()){
+   ctx.resetTransform()
+   transformViewport(ctx,canvas,width,height)
+   ctx.imageSmoothingEnabled=false
+   zoomContext=ctx
+   drawZoom()
+  }
+ }
+ canvas.hidden=!zoomContext
+ display.style.visibility=zoomContext?'hidden':''
+ display.style.imageRendering=V.z>1?'pixelated':'auto'
+ if(!zoomContext&&canvas.width)canvas.width=0
+}
+function drawZoom(area=null){
+ const ctx=zoomContext,m=ctx.getTransform()
+ ctx.save()
+ ctx.resetTransform()
+ if(area){
+  // 小数倍率・回転時に隣の半透明画素を消さないよう、更新範囲を画面の整数座標で切り抜く。
+  const x=(area.l+area.r)/2,y=(area.t+area.b)/2,w=(area.r-area.l)/2,h=(area.b-area.t)/2
+  const cx=m.a*x+m.c*y+m.e,cy=m.b*x+m.d*y+m.f
+  const dx=Math.abs(m.a)*w+Math.abs(m.c)*h,dy=Math.abs(m.b)*w+Math.abs(m.d)*h
+  const l=Math.floor(cx-dx),t=Math.floor(cy-dy)
+  ctx.beginPath();ctx.rect(l,t,Math.ceil(cx+dx)-l,Math.ceil(cy+dy)-t);ctx.clip()
+ }
+ ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height)
+ ctx.setTransform(m)
+ ctx.drawImage(display,0,0)
+ ctx.restore()
+}
 function updateView(){
- const z=V.z
- $('guides').style.setProperty('--unit',1/z+'px')
- $('sheet').style.transform='translate('+(stage.clientWidth/2+V.x)+'px,'+(stage.clientHeight/2+V.y)+'px) rotate('+V.a+'rad) scale('+(V.flip?-z:z)+','+z+') translate('+(-W/2)+'px,'+(-H/2)+'px)'
- display.style.imageRendering=z>=2?'pixelated':'auto'
+ const z=V.z,width=stage.clientWidth,height=stage.clientHeight,guides=$('guides')
+ guides.style.setProperty('--unit',1/z+'px')
+ guides.style.width=W+'px';guides.style.height=H+'px'
+ guides.style.transform=$('sheet').style.transform='translate('+(width/2+V.x)+'px,'+(height/2+V.y)+'px) rotate('+V.a+'rad) scale('+(V.flip?-z:z)+','+z+') translate('+(-W/2)+'px,'+(-H/2)+'px)'
+ updateZoom(width,height)
  $('zoom').textContent=+(z*100).toFixed(z<.1?1:0)+'%'
  $('angle').textContent=((Math.round(V.a*180/Math.PI)%360)+360)%360+'°'
  setActive($('flip'),V.flip)

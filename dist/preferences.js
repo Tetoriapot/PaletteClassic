@@ -101,16 +101,11 @@ function renderGrid(){
  const width=stage.clientWidth,height=stage.clientHeight
  c.hidden=!(env.grid||env.center||pixels)||!width||!height
  if(c.hidden)return
- const ratio=Math.min(window.devicePixelRatio||1,2)
- const w=Math.round(width*ratio),h=Math.round(height*ratio)
- if(c.width!==w)c.width=w
- if(c.height!==h)c.height=h
+ sizeViewport(c,width,height)
  const ctx=c.getContext('2d')
- ctx.clearRect(0,0,w,h)
+ ctx.clearRect(0,0,c.width,c.height)
  ctx.save()
- ctx.scale(w/width,h/height)
- ctx.translate(width/2+V.x,height/2+V.y)
- ctx.rotate(V.a);ctx.scale(V.flip?-z:z,z);ctx.translate(-W/2,-H/2)
+ transformViewport(ctx,c,width,height)
  ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip()
  ctx.lineWidth=1/z
  function lines(dx,dy,color,alpha){
@@ -127,6 +122,18 @@ function renderGrid(){
   ctx.moveTo(W/2,0);ctx.lineTo(W/2,H);ctx.moveTo(0,H/2);ctx.lineTo(W,H/2);ctx.stroke()
  }
  ctx.restore()
+}
+// 拡大表示とグリッドには同じ画素密度と座標変換を使う。
+function sizeViewport(c,width,height){
+ const ratio=Math.min(window.devicePixelRatio||1,2)
+ const w=Math.round(width*ratio),h=Math.round(height*ratio)
+ if(c.width!==w)c.width=w
+ if(c.height!==h)c.height=h
+}
+function transformViewport(ctx,c,width,height){
+ ctx.scale(c.width/width,c.height/height)
+ ctx.translate(width/2+V.x,height/2+V.y)
+ ctx.rotate(V.a);ctx.scale(V.flip?-V.z:V.z,V.z);ctx.translate(-W/2,-H/2)
 }
 function gridMenuItems(){
  return [['grid','グリッド'],['center','中央十字線'],['pixelGrid','1pxグリッド']].map(([key,label])=>{

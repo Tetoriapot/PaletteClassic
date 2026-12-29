@@ -370,7 +370,7 @@ function historyStep(redo){
 }
 $('undo').onclick=()=>historyStep(false);$('redo').onclick=()=>historyStep(true)
 let rendering=false,renderArea=null,thumbFrame=0
-let penPatch
+let penPatch,zoomContext=null
 function flatten(ctx=composite,area=null,patch=null){
  const x=area?area.l:0,y=area?area.t:0,w=area?area.r-x:W,h=area?area.b-y:H
  ctx.clearRect(x,y,w,h)
@@ -381,6 +381,7 @@ function flatten(ctx=composite,area=null,patch=null){
   else ctx.drawImage(l.c,0,0)
  }
  ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'
+ if(ctx===composite&&zoomContext)drawZoom(area)
 }
 function firstMarkPatch(ink,area){
  // 編集中の層を直接 drawImage すると、続く書き込みで層全体のコピーが発生し得る。
