@@ -103,11 +103,15 @@ class InkStroke {
           if (dist2 > (r+pad)*(r+pad)) continue;
           let alpha = f.a+t*da;
           if (aa && dist2>(r-pad)*(r-pad)) alpha *= r+pad-Math.sqrt(dist2);
+          if (this.s.soft) alpha *= Math.min(1, (r+pad-Math.sqrt(dist2))/Math.max(1,r*.7));
           // Rising pressure must leave a complete imprint at the last sample.
           if (da>0 && t<1) {
             const ex=px-dx, ey=py-dy, ed2=ex*ex+ey*ey;
             if (ed2<=(e.r+pad)*(e.r+pad)) {
-              alpha=Math.max(alpha,aa ? e.a*Math.min(1,e.r+pad-Math.sqrt(ed2)) : e.a);
+              const edge=e.r+pad-Math.sqrt(ed2);
+              let endAlpha=aa ? e.a*Math.min(1,edge) : e.a;
+              if (this.s.soft) endAlpha *= Math.min(1,edge/Math.max(1,e.r*.7));
+              alpha=Math.max(alpha,endAlpha);
             }
           }
           this._ink(tile,x,y,Math.round(alpha));
@@ -143,5 +147,44 @@ class InkStroke {
     this.tiles.clear();
     this.pending.length=0;
     this.ctx=null;
+  }
+}
+
+// Keep position smoothing separate from pressure response and geometric tools.
+class FreehandStroke extends InkStroke {
+  point(x,y,p=1) {
+    if (!this.s.correction && !this.s.smooth) return super.point(x,y,p);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    this.last={x,y,p};
+    const prev=this.filtered;
+    if (!prev) {
+      this.filtered=this.mid=this.last;
+      return super.point(x,y,p);
+    }
+    const weight=1/(1+(this.s.correction||0)*.25);
+    const next=this.filtered={x:prev.x+(x-prev.x)*weight,y:prev.y+(y-prev.y)*weight,p};
+    if (!this.s.smooth) return super.point(next.x,next.y,p);
+    this.bend(prev,{x:(prev.x+next.x)/2,y:(prev.y+next.y)/2,p:(prev.p+p)/2});
+  }
+
+  bend(b,c) {
+    const a=this.mid;
+    // Subdivide curved sections only. InkStroke already joins distant points.
+    const deviation=Math.hypot(a.x-2*b.x+c.x,a.y-2*b.y+c.y);
+    const n=Math.min(24,Math.max(1,Math.ceil(Math.sqrt(deviation))));
+    for (let i=1;i<=n;i++) {
+      const t=i/n,u=1-t;
+      super.point(u*u*a.x+2*u*t*b.x+t*t*c.x,u*u*a.y+2*u*t*b.y+t*t*c.y,
+        u*u*a.p+2*u*t*b.p+t*t*c.p);
+    }
+    this.mid=c;
+  }
+
+  // Include the final point in the same undo operation. Never flush a canceled stroke.
+  flush() {
+    if (!this.last) return;
+    if (this.s.smooth) this.bend(this.filtered,this.last);
+    else super.point(this.last.x,this.last.y,this.last.p);
+    this.last=null;
   }
 }

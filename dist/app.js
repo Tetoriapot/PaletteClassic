@@ -6,19 +6,23 @@ const chips=['#212338','#50536b','#888da8','#c4c7d9','#edeef6','#fff6ec','#ffdcb
 '#cf5066','#f4868c','#ff933e','#ffbf38','#f9e17b','#a2cf82','#33ac94','#78cecb',
 '#283578','#3756bd','#3485e4','#8bc6fc','#8383df','#a369cf','#d379b7','#89544b']
 const presets=[[3,255],[6,255],[12,255],[9,255],[2,255],[1,255],[1,128]]
-const defaultBrush={size:12,density:255,aa:true,pressure:true,pressureSize:true,pressureDensity:false,minSize:.12,minDensity:.1,curve:1}
-const S={...defaultBrush,color:'#3756bd',previous:'#ffbf38',chips:[...chips],presets:presets.map(x=>x.slice()),finger:true,autoFinger:true,slot:2}
+const defaultBrush={size:12,density:255,aa:true,soft:false,smooth:false,correction:0,pressure:true,pressureSize:true,pressureDensity:false,minSize:.12,minDensity:.1,curve:1}
+const S={...defaultBrush,color:'#3756bd',previous:'#ffbf38',colorMode:'hsv',paletteHue:null,chips:[...chips],presets:presets.map(x=>x.slice()),finger:true,autoFinger:true,slot:2}
 function readPrefs(p){
  if(!p||typeof p!=='object'||Array.isArray(p))return
  const validColor=c=>typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)
  const validNumber=(v,lo,hi)=>Number.isInteger(v)&&v>=lo&&v<=hi
  const validPair=(size,density)=>validNumber(size,1,512)&&validNumber(density,0,255)
- for(const k of ['aa','pressure','pressureSize','pressureDensity','finger','autoFinger']){
+ for(const k of ['aa','soft','smooth','pressure','pressureSize','pressureDensity','finger','autoFinger']){
   if(typeof p[k]==='boolean')S[k]=p[k]
  }
  for(const k of ['minSize','minDensity'])if(Number.isFinite(p[k])&&p[k]>=0&&p[k]<=1)S[k]=p[k]
  for(const k of ['color','previous'])if(validColor(p[k]))S[k]=p[k]
  if([.5,1,1.8].includes(p.curve))S.curve=p.curve
+ if(validNumber(p.correction,0,20))S.correction=p.correction
+ if(p.colorMode==='extended')S.colorMode=p.colorMode
+ if(validNumber(p.paletteHue,0,359))S.paletteHue=p.paletteHue
+ if(!S.pressureSize&&!S.pressureDensity){S.pressure=false;S.pressureSize=true}
  if(validNumber(p.size,1,512))S.size=p.size
  if(validNumber(p.density,0,255))S.density=p.density
  if(validNumber(p.slot,-1,6))S.slot=p.slot
@@ -38,10 +42,14 @@ const display=$('display'),composite=display.getContext('2d'),stage=$('stage')
 const tools={pen:'ペン',eraser:'消しゴム',bucket:'塗りつぶし',dropper:'スポイト',line:'直線',rect:'長方形',circle:'楕円',hand:'手のひら'}
 function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2400)}
 function prefs(){
- try{localStorage.setItem(prefKey,JSON.stringify({...storedPrefs,...S}));return true}catch{if(!noStore)toast('設定はこの画面を閉じるまで有効です');noStore=true;return false}
+ try{
+  const environment={...storedPrefs?.environment,...S.environment}
+  localStorage.setItem(prefKey,JSON.stringify({...storedPrefs,...S,environment}));return true
+ }catch{if(!noStore)toast('設定はこの画面を閉じるまで有効です');noStore=true;return false}
 }
 function meter(value){const pc=Math.round(value*100)+'%';$('pVal').textContent=pc;$('meter').querySelector('b').style.width=pc}
 function settings(erase=false){
+ if(erase&&S.environment.eraser==='dot')return {...S,eraser:true,size:1,aa:false,soft:false,smooth:false,correction:0,pressureSize:false,pressureDensity:false}
  return {...S,eraser:erase,pressureSize:S.pressure&&S.pressureSize,pressureDensity:S.pressure&&S.pressureDensity}
 }
 function newCanvas(w=W,h=H){
@@ -52,7 +60,7 @@ function fillSlider(el){el.style.setProperty('--pct',100*(el.value-el.min)/(el.m
 function setActive(el,v){el.classList.toggle('active',!!v);el.setAttribute('aria-pressed',String(!!v))}
 function setTool(name){
  tool=name
- $('toolName').textContent=tools[name]
+ $('toolName').textContent=name==='eraser'?eraserLabel():tools[name]
  Object.keys(tools).forEach(k=>setActive($('tool-'+k),k===name))
  stage.style.cursor=({hand:'grab',dropper:'copy'})[tool]||'crosshair'
  $('cursor').style.display='none'
@@ -68,15 +76,15 @@ function drawTip(){
  if(tipId)return
  tipId=requestAnimationFrame(()=>{
   tipId=0
-  const a=$('dot').firstElementChild,b=$('strokeSample'),ctx=ctxOf(a),s=settings()
+  const a=$('dot').firstElementChild,b=$('strokeSample'),ctx=ctxOf(a),s=settings(tool==='eraser')
   ctx.clearRect(0,0,a.width,a.height)
-  let dot=new InkStroke(ctx,{...s,size:Math.min(52,S.size)})
+  let dot=new InkStroke(ctx,{...s,eraser:false,size:Math.min(52,s.size)})
   dot.point(28,28,1);dot.finish()
   const w=b.width,h=b.height,preview=ctxOf(b);preview.clearRect(0,0,w,h)
-  const ink=new InkStroke(preview,{...s,size:Math.min(70,Math.max(2,Math.round(S.size*2.3)))})
+  const ink=new FreehandStroke(preview,{...s,eraser:false,size:Math.min(70,Math.max(2,Math.round(s.size*2.3)))})
   for(let i=0;i<=95;i++){
    const t=i/95;ink.point(43+t*(w-86),58+24*Math.sin(t*Math.PI*2+.38),Math.pow(Math.sin(Math.PI*t),.68))
-  }ink.finish()
+  }ink.flush();ink.finish()
  })
 }
 function updateControls(skip){
@@ -86,7 +94,9 @@ function updateControls(skip){
   if(skip!==r)$(r).value=k==='size'?Math.round(1+511*Math.sqrt((S[k]-1)/511)):S[k]
   $(r).setAttribute('aria-valuetext',String(S[k]));fillSlider($(r))
  }
- for(const k of ['aa','pressure','finger'])$(k).checked=S[k]
+ for(const k of ['aa','soft','smooth','pressure','finger'])$(k).checked=S[k]
+ for(const k of ['pressureSize','pressureDensity'])$(k).checked=S.pressure&&S[k]
+ $('correction').value=S.correction
  $('targets').textContent=!S.pressure?'設定':S.pressureSize?(S.pressureDensity?'両方':'サイズ'):'濃度'
  const matches=([sz,d])=>S.size===sz&&S.density===d
  if(!S.presets[S.slot]||!matches(S.presets[S.slot]))S.slot=S.presets.findIndex(matches)
@@ -127,7 +137,18 @@ for(const [k,r] of [['size','sz'],['density','ds']]){
  range.oninput=()=>{S[k]=k==='size'?1+Math.round((+range.value-1)**2/511):+range.value;updateControls(r)}
  range.onchange=()=>{updateControls();prefs()}
 }
-for(const k of ['aa','pressure','finger'])$(k).onchange=()=>{
+function setPressureTargets(size,density){
+ S.pressure=size||density
+ S.pressureSize=size||!S.pressure
+ S.pressureDensity=density
+}
+for(const k of ['pressureSize','pressureDensity'])$(k).onchange=()=>{
+ setPressureTargets($('pressureSize').checked,$('pressureDensity').checked)
+ updateControls();prefs()
+}
+for(let i=0;i<=20;i++)$('correction').add(new Option(String(i),String(i)))
+$('correction').onchange=()=>{S.correction=+$('correction').value;updateControls();prefs()}
+for(const k of ['aa','soft','smooth','pressure','finger'])$(k).onchange=()=>{
  S[k]=$(k).checked
  if(k==='finger'){S.autoFinger=false;toast(S.finger?'指とペンで描画':'指は移動、ペンは描画')}
  updateControls();prefs()
@@ -141,7 +162,7 @@ function penDetected(){
 // Colors are stored as sRGB hex strings. The hue persists even at zero saturation.
 let hue=0,sat=0,val=1
 const toHex=rgb=>'#'+Array.from(rgb).slice(0,3).map(a=>Math.round(a).toString(16).padStart(2,'0')).join('')
-function setColor(c,retain=false,{skipHex=false,save=true}={}){
+function setColor(c,retain=false,{skipHex=false,save=true,keepPalette=false}={}){
  if(!/^#[0-9a-f]{6}$/i.test(c))return
  c=c.toLowerCase()
  if(!retain&&S.color!==c)S.previous=S.color
@@ -149,7 +170,10 @@ function setColor(c,retain=false,{skipHex=false,save=true}={}){
  if(!retain){
   const [r,g,b]=c.slice(1).match(/../g).map(x=>parseInt(x,16)/255),top=Math.max(r,g,b),d=top-Math.min(r,g,b)
   val=top;sat=top?d/top:0
-  if(d)hue=60*(((top===r?(g-b)/d:top===g?(b-r)/d+2:(r-g)/d+4)+6)%6)
+  if(d){
+   hue=60*(((top===r?(g-b)/d:top===g?(b-r)/d+2:(r-g)/d+4)+6)%6)
+   if(!keepPalette)S.paletteHue=Math.round(hue)%360
+  }
  }
  $('fg').style.backgroundColor=c;$('previous').style.backgroundColor=S.previous
  $('nativeColor').value=c
@@ -159,9 +183,11 @@ function setColor(c,retain=false,{skipHex=false,save=true}={}){
  cross.style.left=sat*100+'%';cross.style.top=(1-val)*100+'%'
  $('hue').firstElementChild.style.top=hue/3.6+'%'
  Array.from($('swatches').children).forEach((el,i)=>el.classList.toggle('chosen',S.chips[i]===c))
+ if(S.colorMode==='extended')renderExtended()
  drawTip();if(!retain&&save)prefs()
 }
 function useHSV(){
+ S.paletteHue=Math.round(hue)%360
  const f=n=>{let k=(n+hue/60)%6;return 255*val*(1-sat*Math.max(0,Math.min(k,4-k,1)))}
  setColor(toHex([f(5),f(3),f(1)]),true)
 }
@@ -189,9 +215,63 @@ $('savecolor').onclick=()=>{
  if(S.chips.includes(S.color))return toast('すでにパレットにある色です')
  S.chips=[S.color,...S.chips.slice(0,23)];palette();setColor(S.color);toast('パレットの先頭に追加しました')
 }
-palette();setColor(S.color,false,{save:false});updateControls();setTool(tool)
+// Hue selection rebuilds the chart without replacing the current paint or the 24 saved colors.
+function shadeColor(h,col,row){
+ // Lightness 95%..11%, saturation 100%..10%. Keep a tint in the end rows.
+ const light=(95-6*row)/100,saturation=(10-col)/10
+ const a=saturation*Math.min(light,1-light)
+ const channel=n=>Math.floor(255*(light-a*Math.max(-1,Math.min((n+h/30)%12-3,9-(n+h/30)%12,1)))+1e-8)
+ return toHex([channel(0),channel(8),channel(4)])
+}
+function colorGrid(id,cols,choose){
+ const group=$(id)
+ for(let i=0;i<cols*15;i++){
+  const b=document.createElement('button')
+  b.tabIndex=i===0?0:-1
+  b.onclick=()=>choose(b,i)
+  b.onfocus=()=>{group.querySelector('[tabindex="0"]').tabIndex=-1;b.tabIndex=0}
+  b.onkeydown=e=>{
+   const offset={ArrowUp:-cols,ArrowDown:cols,ArrowLeft:-1,ArrowRight:1}[e.key]
+   if(!offset)return
+   e.preventDefault();group.children[i+offset]?.focus()
+  }
+  group.append(b)
+ }
+}
+let chartHue
+function renderExtended(){
+ const h=S.paletteHue??0
+ if(chartHue!==h){
+  chartHue=h
+  Array.from($('shades').children).forEach((b,i)=>{
+   const color=shadeColor(h,i%10,Math.floor(i/10))
+   b.style.backgroundColor=b.value=color
+   b.title=color.toUpperCase();b.setAttribute('aria-label',b.title)
+  })
+  for(const b of $('hueSteps').children)setActive(b,Number(b.value)===Math.round(h/12)*12%360)
+ }
+ const selected=Array.from($('shades').children).find(b=>b.value===S.color)
+ const prev=$('shades').querySelector('.active')
+ if(prev!==selected){if(prev)setActive(prev,false);if(selected)setActive(selected,true)}
+}
+colorGrid('shades',10,b=>setColor(b.value,false,{keepPalette:true}))
+colorGrid('hueSteps',2,b=>{S.paletteHue=+b.value;renderExtended();prefs()})
+Array.from($('hueSteps').children).forEach((b,i)=>{
+ const h=(i%2*15+Math.floor(i/2))*12
+ b.value=h;b.style.backgroundColor='hsl('+h+' 100% 50%)'
+ b.title='色相 '+h+'°';b.setAttribute('aria-label',b.title)
+})
+function showColorMode(){
+ $('colorMode').value=S.colorMode
+ $('extendedPalette').hidden=S.colorMode!=='extended'
+ $('hsvPanel').hidden=S.colorMode!=='hsv'
+ if(S.colorMode==='extended')renderExtended()
+}
+$('colorMode').onchange=e=>{S.colorMode=e.target.value;showColorMode();prefs()}
+palette();setColor(S.color,false,{save:false,keepPalette:S.paletteHue!==null});showColorMode();updateControls();setTool(tool)
 // Layer order is bottom to top. Store only modified brush tiles in drawing history.
 const past=[],future=[]
+let historyLimit=60
 function makeLayer(name,locked=false){
  const c=newCanvas(),ctx=ctxOf(c)
  if(!ctx)throw Error('キャンバスを確保できません')
@@ -207,12 +287,15 @@ function swapState(mem){
 }
 function record(op){
  future.length=0;past.push(op)
+ trimHistory()
+}
+function trimHistory(){
  let used=0
  for(let i=past.length-1;i>=0;i--){
   // Keep the most recent large resize reversible after a few small strokes.
   const protect=past[i].resized&&used<=4*1024*1024
   used+=past[i].bytes||256
-  if(((used>64*1024*1024&&!protect)||past.length-i>60)&&i<past.length-1){past.splice(0,i+1);break}
+  if(((used>64*1024*1024&&!protect)||past.length-i>historyLimit)&&i<past.length-1){past.splice(0,i+1);break}
  }
 }
 function remember(bytes=0){record({state:snapshot(),bytes})}
@@ -240,7 +323,8 @@ function historyStep(redo){
  }
  else if(op.state)op.state=swapState(op.state)
  else{revertPixels(op,true);active=op.layer}
- to.push(op);edited()
+ to.push(op);if(redo)trimHistory()
+ edited()
 }
 $('undo').onclick=()=>historyStep(false);$('redo').onclick=()=>historyStep(true)
 let rendering=false
@@ -348,25 +432,38 @@ $('opacity').oninput=()=>{
  active.opacity=+$('opacity').value;fillSlider($('opacity'));$('alpha').textContent=active.opacity+'%';render()
 }
 $('opacity').onchange=()=>{if(opacityStart){record({state:opacityStart});opacityStart=null;edited()}}
-function bucket(x,y){
- // Flood fill contiguous pixels with the same RGBA on the active layer.
+function bucket(x,y,erase=false){
+ // A merged reference can guide the eraser, but only the active layer is edited.
+ if(!S.density)return
  const px=Math.floor(x),py=Math.floor(y),ctx=active.ctx
  const image=ctx.getImageData(0,0,W,H),arr=new Uint32Array(image.data.buffer)
- const match=arr[py*W+px],col=S.color.slice(1).match(/../g).map(x=>parseInt(x,16))
+ const merged=erase&&!S.environment.eraseActive
+ if(merged)flatten()
+ const ref=merged?new Uint32Array(composite.getImageData(0,0,W,H).data.buffer):arr
+ const match=ref[py*W+px],col=S.color.slice(1).match(/../g).map(x=>parseInt(x,16))
  const value=new Uint32Array(new Uint8ClampedArray([...col,S.density]).buffer)[0]
- if(match===value)return
- record(entire())
+ if(!erase&&match===value)return
+ if(erase&&!merged&&!image.data[(py*W+px)*4+3])return
+ let changed=false
  const stack=[py*W+px]
  while(stack.length){
-  const n=stack.pop();if(arr[n]!==match)continue
+  const n=stack.pop();if(ref[n]!==match)continue
   const left=n-n%W,right=left+W
   let i=n,up=false,down=false
-  while(i>left&&arr[i-1]===match)i--
-  for(;i<right&&arr[i]===match;i++){
-   arr[i]=value
-   if(arr[i-W]===match){if(!up)stack.push(i-W);up=true}else up=false
-   if(arr[i+W]===match){if(!down)stack.push(i+W);down=true}else down=false
+  while(i>left&&ref[i-1]===match)i--
+  for(;i<right&&ref[i]===match;i++){
+   if(erase){
+    if(merged)ref[i]=~match
+    const alpha=i*4+3,before=image.data[alpha]
+    image.data[alpha]=Math.floor(before*(255-S.density)/255)
+    if(!image.data[alpha])arr[i]=0
+    if(before)changed=true
+   }else{arr[i]=value;changed=true}
+   if(ref[i-W]===match){if(!up)stack.push(i-W);up=true}else up=false
+   if(ref[i+W]===match){if(!down)stack.push(i+W);down=true}else down=false
   }
  }
+ if(!changed)return
+ record(entire())
  ctx.putImageData(image,0,0);edited()
 }

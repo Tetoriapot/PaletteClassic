@@ -8,6 +8,7 @@ const { runInNewContext } = require('node:vm')
 // ブラウザ用の同じクラスを使い、Canvas の画素入出力のみ代替する。
 const file = join(__dirname, '..', 'dist', 'brush.js')
 const InkStroke = runInNewContext(readFileSync(file, 'utf8') + '\nInkStroke', {}, { filename: file })
+const FreehandStroke = runInNewContext(readFileSync(file, 'utf8') + '\nFreehandStroke', {}, { filename: file })
 
 function surface(width = 32, height = 32) {
   const pixels = new Uint8ClampedArray(width * height * 4)
@@ -128,4 +129,32 @@ test('128 px タイルの四隅と右下の端数タイルをまたいでも点�
   }
   assert.equal(ctx.alpha(133, 128), 173)
   assert.ok(ctx.alpha(134, 128) > 0 && ctx.alpha(134, 128) < 173)
+})
+
+test('形状/柔は中心濃度を保ち、縁に向かって薄くなる。筆圧が上がった終点も同じ形状', () => {
+  const ctx=surface()
+  draw(ctx,{size:15,soft:true,aa:true,pressureDensity:true},[4.5,16.5,.1],[23.5,16.5,1])
+  assert.equal(ctx.alpha(23,16),255)
+  assert.ok(ctx.alpha(23,19)>ctx.alpha(23,22))
+  assert.ok(ctx.alpha(23,22)>0)
+  assert.equal(ctx.alpha(23,24),0)
+  assert.equal(ctx.alpha(23,22),ctx.alpha(29,16))
+})
+
+test('補正0は従来の線と一致し、曲線と手ブレ補正はそれぞれ角を丸めて終点まで届く', () => {
+  const cfg={size:1,density:255,color:'#123456',aa:false}
+  const points=[[2,3],[2,26],[27,26]]
+  const reference=surface()
+  draw(reference,cfg,...points)
+  for(const smooth of [false,true])for(const correction of [0,13,20]){
+    const ctx=surface(),ink=new FreehandStroke(ctx,{...cfg,smooth,correction})
+    for(const p of points)ink.point(...p)
+    ink.flush()
+    if(!smooth&&!correction)assert.deepEqual(ctx.alphas(),reference.alphas())
+    else assert.equal(ctx.alpha(2,26),0)
+    assert.equal(ctx.alpha(2,3),255)
+    assert.equal(ctx.alpha(27,26),255)
+    assert.equal(ink.tiles.size,1)
+    ink.finish()
+  }
 })

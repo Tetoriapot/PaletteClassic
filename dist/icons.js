@@ -1,5 +1,6 @@
 'use strict'
 const paths={
+ grid:'M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18',
  undo:'M8 5 3 10l5 5M3 10h11a6 6 0 0 1 0 12h-4',
  redo:'M16 5l5 5-5 5m5-5H10a6 6 0 0 0 0 12h4',
  image:'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2ZM3 17l5-5 3 3 4-5 6 7M10 8a1.5 1.5 0 1 0-3 0 1.5 1.5 0 1 0 3 0',

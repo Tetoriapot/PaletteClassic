@@ -5,7 +5,7 @@ const base = self.registration.scope;
 const prefix = 'palette-classic:' + base + ':';
 const cacheName = prefix + 'v3';
 const urls = ['index.html', 'style.css','resize.css','resize.js','icons.js','app.js','viewers.js','viewers.css','view.js','files.js','moon.webp','brush.js','manifest.webmanifest', 'icon.svg',
-  'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'
+  'icon-192.png', 'icon-512.png', 'apple-touch-icon.png','preferences.js','preferences.css'
 ].map(file => new URL(file, base).href);
 
 self.addEventListener('install', event => event.waitUntil((async () => {

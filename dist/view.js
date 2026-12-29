@@ -26,6 +26,7 @@ function updateView(){
  $('zoom').textContent=+(z*100).toFixed(z<.1?1:0)+'%'
  $('angle').textContent=((Math.round(V.a*180/Math.PI)%360)+360)%360+'°'
  setActive($('flip'),V.flip)
+ renderGrid()
 }
 function fit(reset=true){
  if(reset)V.flip=false
@@ -38,7 +39,7 @@ function zoomTo(z,p={x:0,y:0}){
  placeAt(anchor,p);updateView()
 }
 new ResizeObserver(()=>{if(V.fit)fit(false);else updateView()}).observe(stage)
-$('zoomIn').onclick=()=>zoomTo(V.z*1.25);$('zoomOut').onclick=()=>zoomTo(V.z/1.25)
+$('zoomIn').onclick=()=>zoomTo(zoomStep(V.z,1));$('zoomOut').onclick=()=>zoomTo(zoomStep(V.z,-1))
 $('fit').onclick=()=>fit()
 $('flip').onclick=()=>{V.flip=!V.flip;V.x=-V.x;V.a=-V.a;updateView()}
 $('rotate').onclick=()=>{V.a+=Math.PI/2;[V.x,V.y]=[-V.y,V.x];V.fit=false;updateView()}
@@ -61,7 +62,7 @@ function takeColor(p){
  if(!isInside(p))return
  flatten()
  const data=composite.getImageData(Math.floor(p.x),Math.floor(p.y),1,1).data
- if(!data[3])return toast('透明な部分です')
+ if(!data[3])return transparentPick()
  setColor(toHex(data))
  if(tool==='dropper')setTool('pen')
 }
@@ -85,20 +86,22 @@ function pressure(e){return e.pointerType==='pen'&&Number.isFinite(e.pressure)?c
 function beginDraw(e,doc,mode){
  if(mode==='dropper'){takeColor(doc);return}
  if(!drawable())return
+ if(mode==='eraser'&&S.environment.eraser==='fill')mode='eraseFill'
  const g=gesture={id:e.pointerId,kind:e.pointerType,start:doc,layer:active,s:settings(mode==='eraser'),mode}
  if(['pen','eraser'].includes(mode)){
-  g.ink=new InkStroke(active.ctx,g.s);g.ink.point(doc.x,doc.y,pressure(e));render()
- }else if(mode!=='bucket')shape(g,doc)
+  g.ink=new FreehandStroke(active.ctx,g.s);g.ink.point(doc.x,doc.y,pressure(e));render()
+ }else if(mode!=='bucket'&&mode!=='eraseFill')shape(g,doc)
 }
 function finishDraw(cancel=false,e=null){
  if(!gesture)return
  const g=gesture;gesture=null
  if(g.frame)cancelAnimationFrame(g.frame)
- if(g.mode==='bucket'){
-  if(!cancel)bucket(g.start.x,g.start.y)
+ if(g.mode==='bucket'||g.mode==='eraseFill'){
+  if(!cancel)bucket(g.start.x,g.start.y,g.mode==='eraseFill')
   return
  }
  if(!cancel&&g.latest)shape(g,g.latest)
+ if(!cancel&&g.ink instanceof FreehandStroke)g.ink.flush()
  const op=tileOp(g.ink,g.layer);g.ink.finish()
  if(cancel){revertPixels(op,false);render();return}
  if(op.parts.length){record(op);edited()}
@@ -159,8 +162,9 @@ stage.onpointerdown=e=>{
  beginDraw(e,doc,e.altKey||e.button===2?'dropper':tool)
 }
 function updateCursor(e,p){
- const cursor=$('cursor'),diameter=S.size*V.z
- if(e.pointerType==='touch'||!['pen','eraser'].includes(tool)||diameter<5||!isInside(localPoint(p))){cursor.style.display='none';return}
+ const env=S.environment,eraser=tool==='eraser'?env.eraser:null
+ const cursor=$('cursor'),diameter=(eraser==='dot'?1:S.size)*V.z
+ if(!env.cursor||eraser==='fill'||e.pointerType==='touch'||!['pen','eraser'].includes(tool)||diameter<env.cursorMin||!isInside(localPoint(p))){cursor.style.display='none';return}
  Object.assign(cursor.style,{display:'block',left:p.x+stage.clientWidth/2+'px',top:p.y+stage.clientHeight/2+'px',width:diameter+'px',height:diameter+'px'})
 }
 stage.onpointerleave=()=>{$('cursor').style.display='none'}
@@ -185,7 +189,7 @@ stage.onpointermove=e=>{
  updateCursor(e,p)
  if(!gesture||gesture.id!==e.pointerId)return
  const g=gesture
- if(g.mode==='bucket')return
+ if(g.mode==='bucket'||g.mode==='eraseFill')return
  if(g.mode==='pen'||g.mode==='eraser'){
   const samples=e.getCoalescedEvents?.()||[]
   const r=stage.getBoundingClientRect()
@@ -226,6 +230,7 @@ window.addEventListener('blur',endInput)
 window.addEventListener('keydown',e=>{
  if($('dialog').open||/INPUT|SELECT|TEXTAREA/.test(e.target.nodeName))return
  const key=e.key.toLowerCase(),cmd=e.metaKey||e.ctrlKey
+ if(key===' '&&e.target.closest?.('#extendedPalette'))return
  if(cmd&&['z','y','s','o','n'].includes(key)){
   e.preventDefault()
   if(key==='z'||key==='y')historyStep(key==='y'||e.shiftKey)

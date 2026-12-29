@@ -21,14 +21,18 @@ function rename(layer){
  modal(layer?'レイヤー名を変更':'作品名を変更',input,'変更',()=>{
   const val=$('newTitle').value.trim()
   if(!val)return false
-  if(layer){remember();active.name=val}else docName=$('docName').textContent=val
+  if(layer){remember();active.name=val}else{docName=$('docName').textContent=val;updateTitle()}
   edited()
  })
  $('newTitle').value=layer?active.name:docName;$('newTitle').focus();$('newTitle').select()
 }
 $('rename').onclick=()=>rename(false);$('layerEdit').onclick=()=>rename(true)
 $('pressurePrefs').onclick=()=>{
- modal('筆圧の設定',
+ modal('筆圧の設定',pressureFields(),'適用',()=>{applyPressureFields();prefs()})
+ setupPressureFields()
+}
+function pressureFields(){
+ return (
  '<div class="setting"><label for="ps">サイズに反映</label><input type="checkbox" role="switch" id="ps"></div>'+
  '<div class="row"><label for="ms">最小サイズ（%）</label><input type="number" min="0" max="100" id="ms" inputmode="numeric" required></div>'+
  '<div class="setting"><label for="pd">濃度に反映</label><input type="checkbox" role="switch" id="pd"></div>'+
@@ -36,13 +40,14 @@ $('pressurePrefs').onclick=()=>{
  '<label>筆圧カーブ<select id="curve"><option value="0.5">軽い力で太く・濃く</option><option value="1">標準</option><option value="1.8">強く押したときに太く・濃く</option></select></label>'+
  '<div class="row" id="trialRow"><h3 style="margin:0">試し描き</h3><output id="readP">ペン・指で入力</output><button id="pz" type="button">消去</button></div>'+
  '<canvas id="trial" width="720" height="216"></canvas>'+
- '<p class="trialHelp">最小値は現在のサイズ・濃度に対する割合です。両方をオフにすると筆圧を無効にします。試し描きは作品に残りません。</p>',
- '適用',()=>{
-  S.pressureSize=$('ps').checked;S.pressureDensity=$('pd').checked;S.pressure=S.pressureSize||S.pressureDensity
-  if(!S.pressure)S.pressureSize=true
-  S.minSize=+$('ms').value/100;S.minDensity=+$('md').value/100;S.curve=+$('curve').value
-  updateControls();prefs()
- })
+ '<p class="trialHelp">最小値は現在のサイズ・濃度に対する割合です。両方をオフにすると筆圧を無効にします。試し描きは作品に残りません。</p>')
+}
+function applyPressureFields(){
+ if(S.pressure||$('ps').checked||$('pd').checked)setPressureTargets($('ps').checked,$('pd').checked)
+ S.minSize=+$('ms').value/100;S.minDensity=+$('md').value/100;S.curve=+$('curve').value
+ updateControls()
+}
+function setupPressureFields(){
  $('ps').checked=S.pressureSize&&S.pressure;$('pd').checked=S.pressureDensity&&S.pressure
  $('ms').value=Math.round(S.minSize*100);$('md').value=Math.round(S.minDensity*100);$('curve').value=S.curve
  const c=$('trial'),ctx=ctxOf(c)
@@ -58,11 +63,11 @@ $('pressurePrefs').onclick=()=>{
   const cfg={...settings(),pressureSize:$('ps').checked,pressureDensity:$('pd').checked,
    minSize:clamp(+$('ms').value/100,0,1),minDensity:clamp(+$('md').value/100,0,1),
    curve:+$('curve').value,size:clamp(S.size*2,4,94)}
-  stroke=new InkStroke(ctx,cfg);point(e)
+  stroke=new FreehandStroke(ctx,cfg);point(e)
  }
  c.onpointermove=e=>{if(stroke&&e.pointerId===owner)point(e)}
  c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>{
-  if(stroke&&e.pointerId===owner){stroke.finish();stroke=null;owner=null}
+  if(stroke&&e.pointerId===owner){if(e.type==='pointerup')stroke.flush();stroke.finish();stroke=null;owner=null}
  }
  $('pz').onclick=()=>{ctx.clearRect(0,0,c.width,c.height);$('readP').textContent='ペン・指で入力'}
 }
@@ -71,6 +76,8 @@ $('help').onclick=()=>{
  '<h3>白紙から描く</h3><p>「新規」でサイズと背景を選べます。サンプルの目のマークを押すと、背景だけ残して絵を隠せます。</p>'+
  '<h3>サイズと表示倍率を変える</h3><p>作品名の横にある寸法をタップします。「キャンバス」では絵の位置を決めて余白を調整できます。外にはみ出す部分は切り取られます。「画像の拡大・縮小」では全レイヤーを一緒に変形します。表示倍率だけを変えるときは画面下の％をタップしてください。</p>'+
  '<h3>ブラシを登録する</h3><p>数値をタップしてサイズ 1〜512 px、濃度 0〜255 を入力します。「＋ 登録」を押して枠を選ぶか、枠を長押しすると上書きできます。上段はサイズ、下段は濃度です。</p>'+
+ '<h3>線を調整する</h3><p>筆圧Sで太さ、筆圧Aで濃度を変えられます。「形状/柔」は縁をぼかし、「曲線」は線の角を丸めます。「補正」を上げると手ブレを抑えます。ドット絵では「形状/柔」と「曲線」をオフにし、「補正」を0にします。</p>'+
+ '<h3>色と補助線</h3><p>「カラー」で拡張パレットを選び、右の2列で色相、左のマスで描画色を選びます。「環境」から背景色やグリッドの間隔、色、表示条件を変えられます。</p>'+
  '<h3>ペンと指の使い分け</h3><p>初めてペンを検出すると指が移動用になります。「指で描く」で切り替えられます。筆圧はペンと消しゴムに反映します。ドット絵の場合はアンチエイリアスと筆圧をオフにします。</p>'+
  '<h3>画面を動かす</h3><p>2本指で拡大・移動・回転、2本指タップで取り消し、3本指タップでやり直し。下の全体表示で向きを戻します。小さな画面では左右上のボタンでパネルを開きます。</p>'+
  '<h3>資料と仕上がりを見る</h3><p>上部の画像アイコンは資料用、目のアイコンは作品用です。小窓の上部をドラッグして移動し、右下でサイズを調整します。小窓のスポイトで色を拾えます。</p>'+
@@ -81,15 +88,18 @@ function hideMenu(){hideZoom();$('menu').hidden=$('shield').hidden=true;document
 $('shield').onpointerdown=e=>{e.preventDefault();hideMenu()}
 function showMenu(el){
  const actions={
+  environment:[['sliders','環境設定',environmentDialog],['grid','グリッド設定',gridDialog],null,...gridMenuItems()],
   file:[['fileplus','新規キャンバス',newDialog],['expand','サイズ変更',()=>sizeDialog()],['open','作品・画像を開く',()=>pickFile(false)],['import','画像をレイヤーに追加',()=>pickFile(true)],null,['save','保存・書き出し',saveDialog],['image','サンプルを開く',()=>confirmReplace(loadExample)],null,['help','使い方',()=>$('help').click()]],
   edit:[['undo','元に戻す',()=>historyStep(false),!past.length],['redo','やり直す',()=>historyStep(true),!future.length],null,['rect','キャンバスサイズ変更',()=>sizeDialog()],['expand','画像の拡大・縮小',()=>sizeDialog('scale')],null,['copy','レイヤーを複製',()=>addLayer(true)],['clear','レイヤーをクリア',()=>$('clearLayer').click(),active?.locked],['pencil','作品名を変更',()=>rename(false)]],
   view:[['image','イメージビュー',()=>$('refBtn').click()],['preview','プレビュー',()=>$('prevBtn').click()],null,['minus','縮小',()=>$('zoomOut').click()],['plus','拡大',()=>$('zoomIn').click()],['expand','100% 表示',()=>zoomTo(1)],['fit','全体を表示',()=>fit()],['flip','左右反転',()=>$('flip').click()],['rotate','右に90°回転',()=>$('rotate').click()],['focus','パネルの表示切替',()=>$('focus').click()]]
  }
+ actions.view.push(null,...gridMenuItems())
  const menu=$('menu'),r=el.getBoundingClientRect()
  menu.replaceChildren()
  for(const row of actions[el.dataset.menu]){
   if(!row){menu.append(document.createElement('hr'));continue}
   const b=document.createElement('button');b.innerHTML=icon(row[0])+row[1]
+  if(row.length>4)setActive(b,row[4])
   b.onclick=()=>{hideMenu();row[2]()};b.disabled=!!row[3];menu.append(b)
  }
  el.classList.add('active');menu.hidden=$('shield').hidden=false
@@ -174,6 +184,7 @@ function mount(w,h,title,factory,idx,source){
  layers=fresh;active=layers[idx]||layers.at(-1)
  clearTimeout(saveId);epoch++;revision++;future.length=past.length=0
  display.width=W;display.height=H;docName=title;isExample=source==='example'
+ updateTitle()
  $('docName').textContent=title;$('dims').textContent=W+' × '+H+' px'
  $('layerList').scrollTop=0
  hidePanels();fit();flatten();showLayers();window.refreshPreview();ready=true
@@ -232,6 +243,10 @@ function newDialog(){
   if(!validDims(w,h)){$('limit').style.color='#b22';$('limit').textContent='幅と高さを小さくしてください。合計 629 万画素までです。';return false}
   blank(w,h,$('paper').value==='white',$('newName').value.trim()||'無題')
  })
+ const {startWidth,startHeight}=S.environment
+ $('newW').value=startWidth;$('newH').value=startHeight
+ $('presetSize').value=startWidth+' × '+startHeight
+ if($('presetSize').selectedIndex<0)$('presetSize').selectedIndex=0
  $('presetSize').onchange=e=>{if(e.target.selectedIndex>0)[$('newW').value,$('newH').value]=e.target.value.split(' × ')}
  $('newW').oninput=$('newH').oninput=()=>{$('presetSize').selectedIndex=0}
 }
@@ -272,6 +287,7 @@ function pickFile(asLayer){
  el.click()
 }
 $('import').onclick=()=>pickFile(true)
+const outputNames=new Set()
 function outputReady(blob,filename,isPicture){
  const address=URL.createObjectURL(blob)
  const file=new File([blob],filename,{type:blob.type})
@@ -286,9 +302,10 @@ function outputReady(blob,filename,isPicture){
  $('readyFile').textContent=filename+'　'+(blob.size>1048576?(blob.size/1048576).toFixed(1)+' MB':Math.ceil(blob.size/1024)+' KB')
  if(isPicture)$('exportPreview').src=address
  $('download').href=address;$('download').download=filename
+ $('download').onclick=()=>{outputNames.add(filename)}
  $('outHint').textContent=isPicture?'iPadでは上の画像を長押しして保存することもできます。':'「ファイル」から「作品・画像を開く」を選ぶと、レイヤーを保ったまま編集できます。'
  if(canShare)$('nativeShare').onclick=async()=>{
-  try{await navigator.share({files:[file]})}
+  try{await navigator.share({files:[file]});outputNames.add(filename)}
   catch(err){if(err.name!=='AbortError')$('outHint').textContent='共有できませんでした。ダウンロードをお試しください。'}
  }
  dialog.addEventListener('close',()=>setTimeout(()=>URL.revokeObjectURL(address),60000),{once:true})
@@ -303,6 +320,8 @@ function saveDialog(){
  $('fileName').value=docName
  for(const [id] of options)$('export-'+id).onclick=async()=>{
   const name=($('fileName').value.trim()||'無題').replace(/[\\/:*?"<>|]/g,'_')
+  const filename=name+'.'+(id==='project'?'pcl':id)
+  if(S.environment.confirmName&&outputNames.has(filename)&&!window.confirm(filename+' はこの画面ですでに書き出しました。同じ名前でもう一度書き出しますか？'))return
   content.querySelectorAll('button').forEach(b=>b.disabled=true)
   $('saveInfo').textContent='書き出しています…'
   try{
@@ -325,6 +344,7 @@ function saveDialog(){
  }
 }
 $('save').onclick=saveDialog
+applyEnvironment()
 ;(async function start(){
  status('読み込み中…')
  try{db=await openDb()}catch{}
@@ -336,7 +356,9 @@ $('save').onclick=saveDialog
    db=null;toast('前回の作品を復元できず、自動保存を一時停止しました')
   }
  }
- await loadExample(true)
+ const {startBlank,startWidth,startHeight}=S.environment
+ if(startBlank)blank(startWidth,startHeight,true,'無題',true)
+ else await loadExample(true)
 })()
 if('serviceWorker' in navigator && location.protocol==='https:'){
  window.addEventListener('load',async()=>{

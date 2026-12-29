@@ -195,7 +195,7 @@
       sampler.clearRect(0,0,1,1);
       sampler.drawImage(source,x,y,1,1,0,0,1,1);
       const [r,g,b,a]=sampler.getImageData(0,0,1,1).data;
-      if (!a) {toast('透明な部分です');return}
+      if (!a) {if (transparentPick()) sampleMode(false);return}
       setColor('#'+[r,g,b].map(v=>v.toString(16).padStart(2,'0')).join(''));
       sampleMode(false);
     }
