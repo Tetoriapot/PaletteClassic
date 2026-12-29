@@ -114,9 +114,9 @@ function drawArea(g,area){
 function finishInk(g,cancel){
  if(!g.ink)return
  if(!cancel)g.ink.flush?.()
- const op=tileOp(g.ink,g.layer);g.ink.finish();g.ink=null
- if(cancel){revertPixels(op,false);render();return}
- if(op.parts.length){record(op);edited()}
+ const ink=g.ink,op=tileOp(ink,g.layer);ink.finish();g.ink=null
+ if(cancel){revertPixels(op,false);render();queueThumbnail();return}
+ if(op.parts.length){record(op);edited(ink)}
 }
 function commitGeometry(g){
  if(!ready||g.layer!==active||g.width!==W||g.height!==H)return

@@ -67,6 +67,17 @@ test('ブラシ登録とパレットは破損した項目だけ初期値で補�
  assert.deepEqual([app.S.size,app.S.density,app.S.minSize,app.S.curve,app.S.pressureSize,app.S.pressureDensity],
   [37,0,.12,.5,false,true])
 })
+test('旧設定の筆圧上限は100％。上下限が逆転した値や数値以外は読み込まない',()=>{
+ const src=read('dist/app.js')
+ const {S,readPrefs}=vm.runInNewContext(extract(src,'const chips=','let storedPrefs')+'\n;({readPrefs,S})')
+ const range=()=>[S.minSize,S.maxSize,S.minDensity,S.maxDensity]
+ readPrefs({minSize:.25,minDensity:.2})
+ assert.deepEqual(range(),[.25,1,.2,1])
+ readPrefs({minSize:.25,maxSize:.75,minDensity:.2,maxDensity:.8})
+ assert.deepEqual(range(),[.25,.75,.2,.8])
+ readPrefs({minSize:.5,maxSize:.25,minDensity:0,maxDensity:'1'})
+ assert.deepEqual(range(),[.5,1,0,1])
+})
 test('レイヤーの選択を自動保存に反映し、履歴やPNGキャッシュを変えない',async()=>{
  const app=editor();await app.restore(fixture,true)
  const layer=app.layers[2]
@@ -129,4 +140,56 @@ test('ペン接触中だけ指の操作を抑え、ペンとマウスの入力�
  for(const pointerType of ['touch','mouse','pen']){
   assert.equal(app.pressure({pointerType,pressure:.25}),pointerType==='pen'?.25:1)
  }
+})
+
+function penSession(){
+ const code=read('dist/view.js')
+ const completed=[]
+ const stage={getBoundingClientRect:()=>({}),setPointerCapture(){this.captured=true},hasPointerCapture(){return this.captured}}
+ const app={stage,ready:true,tool:'pen',active:{},W:100,H:100,penPointer:null,gesture:null,
+  touches:new Map(),spaceDown:false,panStart:null,region:null,pathDraft:null,S:{environment:{},size:12},V:{z:1},
+  paint:{modes:{pen:'free'}},document:{querySelector(){},activeElement:{matches:()=>false}},
+  $:()=>({style:{}}),brushFor:()=>({}),meter(){},penDetected(){},renderInk(){},
+  locationOnStage:e=>({x:e.clientX,y:e.clientY}),localPoint:p=>p,isInside:()=>true,drawable:()=>true,
+  clamp:(x,l,h)=>Math.max(l,Math.min(x,h)),
+  FreehandStroke:class{points=[];point(...args){this.points.push(args)}},
+  finishInk(g,cancel){if(!cancel)completed.push(g.ink.points)}
+ }
+ vm.runInNewContext(extract(code,'function pressure(','function navPoints(')+
+  extract(code,'stage.onpointerdown=','function endInput('),app)
+ return {stage,completed}
+}
+const penEvent=(clientX,pressure=0)=>({clientX,clientY:12,pointerType:'pen',pointerId:5,button:0,pressure,preventDefault(){}})
+test('同じペンで短い線を20本続けて描く。移動通知がなくても各終点に直前の筆圧が残る',()=>{
+ const {stage,completed}=penSession()
+ for(let i=0;i<20;i++){
+  const p=(i+1)/20
+  stage.onpointerdown(penEvent(3,p))
+  stage.onpointerup(penEvent(18))
+  stage.captured=false;stage.onlostpointercapture(penEvent(18))
+  assert.deepEqual(completed[i],[[3,12,p],[18,12,p]])
+ }
+ assert.equal(completed.length,20)
+})
+test('まとめて届いた座標と最新位置を順番に描き、同じ位置で離したときは重ねない',()=>{
+ const {stage,completed}=penSession()
+ stage.onpointerdown(penEvent(4,.25))
+ stage.onpointermove({...penEvent(7,.8),getCoalescedEvents:()=>[penEvent(5,.3),penEvent(6,.6)]})
+ stage.onpointermove({...penEvent(8,.9),getCoalescedEvents:()=>[penEvent(8,.9)]})
+ stage.onpointerup(penEvent(8))
+ assert.deepEqual(completed,[[[4,12,.25],[5,12,.3],[6,12,.6],[7,12,.8],[8,12,.9]]])
+})
+test('入力の中断後は次の線を独立させ、明示的なキャンセルだけを取り消す',()=>{
+ const {stage,completed}=penSession()
+ stage.onpointerdown(penEvent(2,.2))
+ stage.onpointerdown(penEvent(12,.4))
+ stage.onlostpointercapture(penEvent(2))
+ stage.onpointerup(penEvent(15))
+ stage.onpointerdown(penEvent(20,.7))
+ stage.captured=false;stage.onlostpointercapture(penEvent(0))
+ stage.onpointerdown(penEvent(21,.5))
+ stage.onpointercancel(penEvent(22))
+ stage.onpointerdown(penEvent(25,.8))
+ stage.onpointerup(penEvent(25))
+ assert.deepEqual(completed,[[[2,12,.2]],[[12,12,.4],[15,12,.4]],[[20,12,.7]],[[25,12,.8]]])
 })

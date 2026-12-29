@@ -3,6 +3,21 @@
 #penOptions label span{font-size:12px;color:var(--muted)}
 #penOptions input,#content .envCheck input{width:17px;height:17px;min-height:0;flex:none;accent-color:var(--accent);cursor:pointer}
 #correction{width:54px;font-size:14px;padding:3px 20px 3px 6px;background-position:center right 3px}
+#right{scroll-padding-bottom:54px}
+#pressureRange{flex:none;position:sticky;bottom:0;min-height:54px;border-top:1px solid var(--line);border-radius:0;background:var(--base);padding-inline:var(--pad);color:var(--accent);font-weight:600}
+#pressureRange:hover{background:var(--tint)}
+#pressureRange:focus-visible{outline-offset:-3px}
+#pressureRange::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
+#pressureSummary{display:grid;grid-template-columns:auto auto;gap:1px 8px;margin-left:auto;margin-right:4px;font-size:12px;font-weight:500;color:var(--ink);text-align:right}
+#pressureSummary span:nth-child(odd){color:var(--muted)}
+.pressureGrid{display:grid;grid-template-columns:minmax(105px,1.5fr) repeat(2,minmax(0,1fr));align-items:center;gap:10px 12px;margin:12px 0 16px}
+.pressureGrid>span{font-size:13px;color:var(--muted);text-align:center}
+.pressureGrid>span:first-child{text-align:left}
+.pressureGrid label{display:flex;align-items:center;justify-content:space-between;line-height:1.4;cursor:pointer;font-weight:600}
+.pressureGrid output{display:block;font-size:12px;margin-top:3px;color:var(--muted)}
+.pressureGrid input[type=number]:invalid{border-color:#ad263b}
+#content #rangeError{color:#ad263b;font-size:13px;margin:-4px 0 10px}
+@media(max-width:400px){.pressureGrid{column-gap:6px}.pressureGrid>span{font-size:12px}}
 #colorMode{width:auto;max-width:60%;font-size:13px;padding-block:3px;color:var(--accent)}
 #extendedPalette{display:grid;grid-template-columns:10fr 2fr;gap:8px;height:clamp(210px,26vh,285px)}
 #shades,#hueSteps{display:grid;grid-template-rows:repeat(15,1fr);gap:1px;padding:1px;border-radius:4px;background:#262633b8}

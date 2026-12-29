@@ -6,7 +6,7 @@ const chips=['#212338','#50536b','#888da8','#c4c7d9','#edeef6','#fff6ec','#ffdcb
 '#cf5066','#f4868c','#ff933e','#ffbf38','#f9e17b','#a2cf82','#33ac94','#78cecb',
 '#283578','#3756bd','#3485e4','#8bc6fc','#8383df','#a369cf','#d379b7','#89544b']
 const presets=[[3,255],[6,255],[12,255],[9,255],[2,255],[1,255],[1,128]]
-const defaultBrush={size:12,density:255,aa:true,soft:false,smooth:false,correction:0,pressure:true,pressureSize:true,pressureDensity:false,minSize:.12,minDensity:.1,curve:1}
+const defaultBrush={size:12,density:255,aa:true,soft:false,smooth:false,correction:0,pressure:true,pressureSize:true,pressureDensity:false,minSize:.12,maxSize:1,minDensity:.1,maxDensity:1,curve:1}
 const S={...defaultBrush,color:'#3756bd',previous:'#ffbf38',colorMode:'hsv',paletteHue:null,chips:[...chips],presets:presets.map(x=>x.slice()),finger:true,autoFinger:true,slot:2}
 function readPrefs(p){
  if(!p||typeof p!=='object'||Array.isArray(p))return
@@ -17,6 +17,10 @@ function readPrefs(p){
   if(typeof p[k]==='boolean')S[k]=p[k]
  }
  for(const k of ['minSize','minDensity'])if(Number.isFinite(p[k])&&p[k]>=0&&p[k]<=1)S[k]=p[k]
+ for(const k of ['Size','Density']){
+  const max=p['max'+k]
+  S['max'+k]=Number.isFinite(max)&&max>=S['min'+k]&&max<=1?max:1
+ }
  for(const k of ['color','previous'])if(validColor(p[k]))S[k]=p[k]
  if([.5,1,1.8].includes(p.curve))S.curve=p.curve
  if(validNumber(p.correction,0,20))S.correction=p.correction
@@ -48,7 +52,11 @@ function prefs(){
   localStorage.setItem(prefKey,JSON.stringify({...storedPrefs,...S,environment}));return true
  }catch{if(!noStore)toast('設定はこの画面を閉じるまで有効です');noStore=true;return false}
 }
-function meter(value){const pc=Math.round(value*100)+'%';$('pVal').textContent=pc;$('meter').querySelector('b').style.width=pc}
+function meter(value){
+ const pc=Math.round(value*100)+'%'
+ if($('pVal').textContent===pc)return
+ $('pVal').textContent=pc;$('meter').querySelector('b').style.width=pc
+}
 function settings(erase=false){
  if(erase&&S.environment.eraser==='dot')return {...S,eraser:true,size:1,aa:false,soft:false,smooth:false,correction:0,pressureSize:false,pressureDensity:false}
  return {...S,eraser:erase,pressureSize:S.pressure&&S.pressureSize,pressureDensity:S.pressure&&S.pressureDensity}
@@ -103,6 +111,9 @@ function updateControls(skip){
  for(const k of ['pressureSize','pressureDensity'])$(k).checked=S.pressure&&S[k]
  $('correction').value=S.correction
  $('targets').textContent=!S.pressure?'設定':S.pressureSize?(S.pressureDensity?'両方':'サイズ'):'濃度'
+ const range=(on,low,high)=>S.pressure&&on?Math.round(low*100)+'〜'+Math.round(high*100)+'%':'オフ'
+ $('sizeRange').textContent=range(S.pressureSize,S.minSize,S.maxSize)
+ $('densityRange').textContent=range(S.pressureDensity,S.minDensity,S.maxDensity)
  const matches=([sz,d])=>S.size===sz&&S.density===d
  if(!S.presets[S.slot]||!matches(S.presets[S.slot]))S.slot=S.presets.findIndex(matches)
  Array.from($('presets').children).forEach((btn,i)=>{
@@ -341,20 +352,50 @@ function historyStep(redo){
  edited()
 }
 $('undo').onclick=()=>historyStep(false);$('redo').onclick=()=>historyStep(true)
-let rendering=false
-function flatten(ctx=composite){
+let rendering=false,renderArea=null,thumbFrame=0
+function flatten(ctx=composite,area=null){
+ if(area){
+  ctx.save();ctx.beginPath()
+  ctx.rect(area.l,area.t,area.r-area.l,area.b-area.t);ctx.clip()
+ }
  ctx.clearRect(0,0,W,H)
  for(const l of layers)if(l.visible&&l.opacity){
   ctx.globalCompositeOperation=l.mode;ctx.globalAlpha=l.opacity/100;ctx.drawImage(l.c,0,0)
  }
+ if(area)ctx.restore()
  ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'
 }
-function render(){
- if(rendering)return
- rendering=true;requestAnimationFrame(()=>{rendering=false;flatten();window.refreshPreview()})
+function render(area=null){
+ if(rendering){
+  // A full refresh (e.g. undo or resize) always takes precedence.
+  if(!area)renderArea=null
+  else if(renderArea)extendBounds(renderArea,area.l,area.t,area.r,area.b)
+  return
+ }
+ rendering=true;renderArea=area
+ requestAnimationFrame(()=>{rendering=false;flatten(composite,renderArea);renderArea=null;window.refreshPreview()})
+}
+function renderInk(ink){
+ if(ink.dirty){render(ink.dirty);ink.dirty=null}
+}
+function drawThumbnail(thumb,l){
+ const k=Math.min(76/W,76/H),ctx=thumb.getContext('2d')
+ ctx.clearRect(0,0,76,76)
+ ctx.drawImage(l.c,(76-W*k)/2,(76-H*k)/2,W*k,H*k)
+}
+function queueThumbnail(){
+ if(thumbFrame)return
+ thumbFrame=requestAnimationFrame(()=>{
+  thumbFrame=0
+  const thumb=$('layerList').querySelector('.layer.active canvas')
+  if(thumb)drawThumbnail(thumb,active)
+ })
+}
+function syncHistory(){
+ $('undo').disabled=!past.length;$('redo').disabled=!future.length
 }
 function showLayers(){
- $('undo').disabled=!past.length;$('redo').disabled=!future.length
+ syncHistory()
  $('up').disabled=active===layers.at(-1);$('down').disabled=active===layers[0];$('remove').disabled=layers.length===1
  $('opacity').value=active.opacity;fillSlider($('opacity'));$('alpha').textContent=active.opacity+'%'
  $('blend').value=active.mode;$('lock').innerHTML=icon(active.locked?'lock':'unlock')
@@ -371,8 +412,7 @@ function showLayers(){
   eye.onclick=e=>{e.stopPropagation();if(!editable())return;remember();l.visible=!l.visible;edited()}
   const thumb=newCanvas(76,76)
   thumb.className='checkers'
-  const k=Math.min(76/W,76/H)
-  thumb.getContext('2d').drawImage(l.c,(76-W*k)/2,(76-H*k)/2,W*k,H*k)
+  drawThumbnail(thumb,l)
   const info=document.createElement('div');info.innerHTML='<strong></strong><small></small>'
   info.firstChild.textContent=l.name
   info.lastChild.textContent=Array.from($('blend').options).find(o=>o.value===l.mode)?.text+'  '+l.opacity+'%'
@@ -402,9 +442,12 @@ function drawable(){
  if(S.density===0){toast('濃度が 0 です');return false}
  return true
 }
-function edited(){
+function edited(ink=null){
  delete active.backup
- revision++;isExample=false;render();showLayers();queueSave()
+ revision++;isExample=false
+ if(ink){renderInk(ink);syncHistory();queueThumbnail()}
+ else{render();showLayers()}
+ queueSave()
 }
 function showSelected(){document.querySelector('.layer.active')?.scrollIntoView({block:'nearest'})}
 function addLayer(copy=false,img=null,name=null){

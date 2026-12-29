@@ -2,8 +2,7 @@
 const V={z:1,x:0,y:0,a:0,flip:false,fit:true}
 const touches=new Map()
 let panStart=null,pinch=null,tap=null,spaceDown=false,penPointer=null
-function locationOnStage(e){
- const r=stage.getBoundingClientRect()
+function locationOnStage(e,r=stage.getBoundingClientRect()){
  return {x:e.clientX-r.left-r.width/2,y:e.clientY-r.top-r.height/2}
 }
 function localPoint(p){
@@ -79,13 +78,31 @@ function moveShape(g,b){
   g.start=g.points[0]
  }else g.points[1]=b
 }
-function pressure(e){return e.pointerType==='pen'&&Number.isFinite(e.pressure)?clamp(e.pressure,0,1):1}
+function pressure(e,kind=e.pointerType){return kind==='pen'&&Number.isFinite(e.pressure)?clamp(e.pressure,0,1):1}
+// Keep the last contact pressure within this stroke. A release normally reports zero.
+function sampleInk(ink,e,project,ending=false){
+ function add(v){
+  const last=ink.contact
+  const p=ending&&!v.pressure&&last?last.p:pressure(v,e.pointerType)
+  if(last&&v.clientX===last.x&&v.clientY===last.y&&p===last.p)return
+  const q=project(v)
+  ink.contact={x:v.clientX,y:v.clientY,p}
+  ink.point(q.x,q.y,p)
+ }
+ for(const sample of e.getCoalescedEvents?.()||[])add(sample)
+ add(e)
+}
 function beginDraw(e,doc,mode){
  if(mode==='dropper'){takeColor(doc);return}
  if(mode!=='select'&&!drawable())return
  const s=brushFor(mode),shape=paint.modes[mode]
+ if(e.pointerType!=='pen'||shape!=='free')s.pressureSize=s.pressureDensity=false
  s.region=region?.mask
  if(mode==='eraser'&&S.environment.eraser==='fill')mode='eraseFill'
+ const freehand=shape==='free'&&['pen','graphite','watercolor','eraser','blur','smudge'].includes(mode)
+ if(freehand&&((s.pressureSize&&s.maxSize===0)||(s.pressureDensity&&s.maxDensity===0))){
+  return toast('右下の「筆圧」で最大値を0%より大きくしてください')
+ }
  const extra=!!pathDraft&&pathDraft.mode===mode&&pathDraft.shape===shape&&pathDraft.layer===active
  const points=extra?pathDraft.points.slice():[doc]
  let node=-1
@@ -101,16 +118,22 @@ function beginDraw(e,doc,mode){
   }
  }
  const g=gesture={id:e.pointerId,kind:e.pointerType,start:points[0],layer:active,s,mode,shape,points,extra,node,width:W,height:H}
- if(shape==='free'&&['pen','graphite','watercolor','eraser','blur','smudge'].includes(mode)){
+ if(freehand){
   g.ink=s.effect?new WetStroke(active.ctx,s):new FreehandStroke(active.ctx,s)
-  g.ink.point(doc.x,doc.y,pressure(e));render()
+  sampleInk(g.ink,e,()=>doc);renderInk(g.ink)
  }else if(extra)previewShape(g)
 }
 function finishDraw(cancel=false,e=null){
  if(!gesture)return
  const g=gesture;gesture=null
  if(g.frame)cancelAnimationFrame(g.frame)
- if(g.ink)return finishInk(g,cancel)
+ if(g.ink){
+  if(!cancel&&e){
+   const r=stage.getBoundingClientRect()
+   sampleInk(g.ink,e,v=>localPoint(locationOnStage(v,r)),true)
+  }
+  return finishInk(g,cancel)
+ }
  if(cancel||!e){if(pathDraft)keepPath(pathDraft);else cancelPath();return}
  if(pointShapes.includes(g.shape))return keepPath(g)
  cancelPath()
@@ -148,7 +171,11 @@ for(const type of ['pointerdown','touchstart','click']){
 stage.onpointerdown=e=>{
  if(!ready||e.button>2)return
  if(document.querySelector('aside.open')){hidePanels();return}
- if(penPointer!==null&&penPointer!==e.pointerId)return
+ if(penPointer!==null){
+  if(e.pointerType!=='pen'||(penPointer!==e.pointerId&&stage.hasPointerCapture(penPointer)))return
+  // A new contact can reuse the same pen ID after an interrupted release.
+  if(gesture?.kind==='pen')finishDraw()
+ }
  e.preventDefault()
  // A select in the tool panel must not keep keyboard shortcuts during a stroke.
  if(document.activeElement.matches('input,select,textarea'))stage.focus({preventScroll:true})
@@ -176,16 +203,16 @@ stage.onpointerdown=e=>{
  if(!isInside(doc))return
  beginDraw(e,doc,e.altKey||e.button===2?'dropper':tool)
 }
-function updateCursor(e,p){
+function updateCursor(e,p,r){
  const env=S.environment,eraser=tool==='eraser'?env.eraser:null
  const cursor=$('cursor'),diameter=(eraser==='dot'?1:S.size)*V.z
  if(!env.cursor||eraser==='fill'||e.pointerType==='touch'||!['pen','graphite','watercolor','eraser','blur','smudge'].includes(tool)||diameter<env.cursorMin||!isInside(localPoint(p))){cursor.style.display='none';return}
- Object.assign(cursor.style,{display:'block',left:p.x+stage.clientWidth/2+'px',top:p.y+stage.clientHeight/2+'px',width:diameter+'px',height:diameter+'px'})
+ Object.assign(cursor.style,{display:'block',left:p.x+r.width/2+'px',top:p.y+r.height/2+'px',width:diameter+'px',height:diameter+'px'})
 }
 stage.onpointerleave=()=>{$('cursor').style.display='none'}
 stage.onpointermove=e=>{
  if(!ready)return
- const p=locationOnStage(e)
+ const r=stage.getBoundingClientRect(),p=locationOnStage(e,r)
  if(e.pointerType==='pen'&&e.buttons)meter(pressure(e))
  if(touches.has(e.pointerId)){
   const saved=touches.get(e.pointerId)
@@ -201,16 +228,12 @@ stage.onpointermove=e=>{
   }
  }
  if(panStart?.id===e.pointerId)return pan(e,p)
- updateCursor(e,p)
+ updateCursor(e,p,r)
  if(!gesture||gesture.id!==e.pointerId)return
  const g=gesture
  if(g.ink){
-  const samples=e.getCoalescedEvents?.()||[]
-  const r=stage.getBoundingClientRect()
-  for(const v of samples.length?samples:[e]){
-   let q=localPoint({x:v.clientX-r.left-r.width/2,y:v.clientY-r.top-r.height/2})
-   g.ink.point(q.x,q.y,pressure(v))
-  }render()
+  sampleInk(g.ink,e,v=>localPoint(locationOnStage(v,r)))
+  renderInk(g.ink)
  }else{
   if(g.shape==='free'&&['bucket','eraseFill','text'].includes(g.mode))return
   moveShape(g,localPoint(p))
@@ -218,9 +241,9 @@ stage.onpointermove=e=>{
  }
 }
 function pointerEnd(e,canceled=false){
- if(e.pointerId===penPointer){penPointer=null;meter(0)}
  if(panStart?.id===e.pointerId)panStart=null
  if(gesture?.id===e.pointerId)finishDraw(canceled,e)
+ if(e.pointerId===penPointer){penPointer=null;meter(0)}
  if(!touches.has(e.pointerId))return
  touches.delete(e.pointerId)
  if(canceled)tap.moved=true
@@ -237,7 +260,14 @@ function pointerEnd(e,canceled=false){
   tap=null
  }
 }
-stage.onpointerup=e=>pointerEnd(e);stage.onpointercancel=stage.onlostpointercapture=e=>pointerEnd(e,true)
+stage.onpointerup=e=>pointerEnd(e)
+stage.onpointercancel=e=>pointerEnd(e,true)
+stage.onlostpointercapture=e=>{
+ if(stage.hasPointerCapture(e.pointerId))return
+ // A capture loss has no reliable tip position. Keep already received pen samples.
+ if(gesture?.ink&&gesture.kind==='pen'&&gesture.id===e.pointerId)finishDraw()
+ pointerEnd(e,true)
+}
 function endInput(){
  spaceDown=false;touches.clear();pinch=panStart=tap=penPointer=null;meter(0);finishDraw()
 }

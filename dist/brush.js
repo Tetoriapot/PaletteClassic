@@ -1,8 +1,15 @@
+function extendBounds(area,l,t,r,b) {
+  if (!area) return {l,t,r,b};
+  area.l=Math.min(area.l,l); area.t=Math.min(area.t,t);
+  area.r=Math.max(area.r,r); area.b=Math.max(area.b,b);
+  return area;
+}
+
 // Layer pixels are in document coordinates. A new stroke owns the layer until finish().
 class InkStroke {
   constructor(ctx, settings) {
     this.ctx = ctx;
-    this.s = { minSize:.1, minDensity:0, curve:1, aa:true, ...settings };
+    this.s = { minSize:.1, maxSize:1, minDensity:0, maxDensity:1, curve:1, aa:true, ...settings };
     const rgb = parseInt(this.s.color.slice(1), 16);
     this.r = rgb >> 16; this.g = (rgb >> 8) & 255; this.b = rgb & 255;
     this.w = ctx.canvas.width; this.h = ctx.canvas.height;
@@ -15,8 +22,8 @@ class InkStroke {
     if (!this.ctx || !Number.isFinite(x) || !Number.isFinite(y)) return;
     const s = this.s;
     p = Math.pow(Math.max(0, Math.min(1, Number.isFinite(p) ? p : 1)), s.curve);
-    let d = s.size * (s.pressureSize ? s.minSize + p*(1-s.minSize) : 1);
-    let a = s.density * (s.pressureDensity ? s.minDensity + p*(1-s.minDensity) : 1);
+    let d = s.size * (s.pressureSize ? s.minSize + p*(s.maxSize-s.minSize) : 1);
+    let a = s.density * (s.pressureDensity ? s.minDensity + p*(s.maxDensity-s.minDensity) : 1);
     if (s.aa) {
       if (d < 1) { a *= d; d = 1; }
     } else {
@@ -62,6 +69,7 @@ class InkStroke {
   publish() {
     for (const tile of this.pending) {
       this.ctx.putImageData(tile.image, tile.x, tile.y, tile.l, tile.t, tile.r-tile.l, tile.b-tile.t);
+      this.dirty=extendBounds(this.dirty,tile.x+tile.l,tile.y+tile.t,tile.x+tile.r,tile.y+tile.b);
       tile.r = tile.b = 0; tile.l = tile.t = 128;
     }
     this.pending.length = 0;

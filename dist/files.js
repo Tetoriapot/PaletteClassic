@@ -36,47 +36,90 @@ function rename(layer){
  $('newTitle').value=layer?active.name:docName;$('newTitle').focus();$('newTitle').select()
 }
 $('rename').onclick=()=>rename(false);$('layerEdit').onclick=()=>rename(true)
-$('pressurePrefs').onclick=()=>{
+$('pressureRange').onclick=$('pressurePrefs').onclick=()=>{
  modal('筆圧の設定',pressureFields(),'適用',()=>{applyPressureFields();prefs()})
  setupPressureFields()
 }
+const pressureRows=[
+ {name:'太さ',toggle:'ps',low:'ms',high:'maxSize',minKey:'minSize',key:'size'},
+ {name:'濃度',toggle:'pd',low:'md',high:'maxDensity',minKey:'minDensity',key:'density'}
+]
 function pressureFields(){
+ const field=(id,label)=>'<input type="number" min="0" max="100" id="'+id+'" aria-label="'+label+'（%）" inputmode="numeric" required>'
+ const rows=pressureRows.map(({name,toggle,low,high})=>
+  '<div><label>'+name+'<input type="checkbox" role="switch" id="'+toggle+'" aria-label="筆圧を'+name+'に反映"></label>'+
+  '<output id="'+toggle+'Value" for="'+low+' '+high+'"></output></div>'+
+  field(low,name+'の最小値')+field(high,name+'の最大値')).join('')
  return (
- '<div class="setting"><label for="ps">サイズに反映</label><input type="checkbox" role="switch" id="ps"></div>'+
- '<div class="row"><label for="ms">最小サイズ（%）</label><input type="number" min="0" max="100" id="ms" inputmode="numeric" required></div>'+
- '<div class="setting"><label for="pd">濃度に反映</label><input type="checkbox" role="switch" id="pd"></div>'+
- '<div class="row"><label for="md">最小濃度（%）</label><input type="number" min="0" max="100" id="md" inputmode="numeric" required></div>'+
+ '<div class="pressureGrid"><span>筆圧を反映</span><span>最小（%）</span><span>最大（%）</span>'+rows+'</div>'+
+ '<p id="rangeError" role="alert" hidden></p>'+
  '<label>筆圧カーブ<select id="curve"><option value="0.5">軽い力で太く・濃く</option><option value="1">標準</option><option value="1.8">強く押したときに太く・濃く</option></select></label>'+
  '<div class="row" id="trialRow"><h3 style="margin:0">試し描き</h3><output id="readP">ペン・指で入力</output><button id="pz" type="button">消去</button></div>'+
  '<canvas id="trial" width="720" height="216"></canvas>'+
- '<p class="trialHelp">最小値は現在のサイズ・濃度に対する割合です。両方をオフにすると筆圧を無効にします。試し描きは作品に残りません。</p>')
+ '<p class="trialHelp">現在のサイズと濃度が100%です。両方をオフにすると筆圧は無効になります。試し描きは作品に残りません。</p>')
+}
+function pressureLimits(){
+ return {minSize:+$('ms').value/100,maxSize:+$('maxSize').value/100,
+  minDensity:+$('md').value/100,maxDensity:+$('maxDensity').value/100,curve:+$('curve').value}
 }
 function applyPressureFields(){
  if(S.pressure||$('ps').checked||$('pd').checked)setPressureTargets($('ps').checked,$('pd').checked)
- S.minSize=+$('ms').value/100;S.minDensity=+$('md').value/100;S.curve=+$('curve').value
+ Object.assign(S,pressureLimits())
  updateControls()
 }
 function setupPressureFields(){
  $('ps').checked=S.pressureSize&&S.pressure;$('pd').checked=S.pressureDensity&&S.pressure
- $('ms').value=Math.round(S.minSize*100);$('md').value=Math.round(S.minDensity*100);$('curve').value=S.curve
+ $('curve').value=S.curve
+ function showRanges(){
+  let error=''
+  for(const {name,toggle,low,high,key} of pressureRows){
+   const min=$(low),max=$(high),out=$(toggle+'Value')
+   const inverted=min.valueAsNumber>max.valueAsNumber
+   max.setCustomValidity(inverted?name+'の最大値を最小値以上にしてください。':'')
+   if(!min.validity.valid||!max.validity.valid){
+    error ||= inverted?max.validationMessage:name+'は0〜100の整数で指定してください。'
+    out.textContent='—'
+    continue
+   }
+   const value=n=>key==='size'?+(S.size*n/100).toFixed(2):Math.round(S.density*n/100)
+   out.textContent=($(toggle).checked?value(min.value)+'〜'+value(max.value):S[key])+(key==='size'?' px':'')
+  }
+  $('rangeError').hidden=!error;$('rangeError').textContent=error
+ }
+ for(const {toggle,low,high,minKey} of pressureRows){
+  $(low).value=Math.round(S[minKey]*100)
+  $(high).value=Math.round(S[high]*100)
+  $(toggle).onchange=showRanges
+  for(const el of [$(low),$(high)]){
+   el.onfocus=()=>el.select()
+   el.oninput=showRanges
+  }
+ }
+ showRanges()
  const c=$('trial'),ctx=ctxOf(c)
  let stroke=null,owner=null
- function point(e){
-  const r=c.getBoundingClientRect(),p=pressure(e)
-  stroke.point((e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height,p)
-  $('readP').textContent=e.pointerType==='pen'?'筆圧 '+Math.round(e.pressure*100)+'%':(e.pointerType==='touch'?'指':'マウス')+'・一定'
+ function point(e,ending=false){
+  const r=c.getBoundingClientRect()
+  sampleInk(stroke,e,v=>({x:(v.clientX-r.left)*c.width/r.width,y:(v.clientY-r.top)*c.height/r.height}),ending)
+  $('readP').textContent=e.pointerType==='pen'?'筆圧 '+Math.round(stroke.contact.p*100)+'%':(e.pointerType==='touch'?'指':'マウス')+'・一定'
  }
  c.onpointerdown=e=>{
-  if(stroke)return
+  if(stroke){
+   if(e.pointerType!=='pen'||(e.pointerId!==owner&&c.hasPointerCapture(owner)))return
+   stroke.flush();stroke.finish();stroke=null;owner=null
+  }
+  if(!$('form').reportValidity())return
   e.preventDefault();owner=e.pointerId;c.setPointerCapture(owner)
-  const cfg={...settings(),pressureSize:$('ps').checked,pressureDensity:$('pd').checked,
-   minSize:clamp(+$('ms').value/100,0,1),minDensity:clamp(+$('md').value/100,0,1),
-   curve:+$('curve').value,size:clamp(S.size*2,4,94)}
+  const pen=e.pointerType==='pen'
+  const cfg={...settings(),...pressureLimits(),pressureSize:pen&&$('ps').checked,pressureDensity:pen&&$('pd').checked,
+   size:clamp(S.size*2,4,94)}
   stroke=new FreehandStroke(ctx,cfg);point(e)
  }
  c.onpointermove=e=>{if(stroke&&e.pointerId===owner)point(e)}
  c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>{
-  if(stroke&&e.pointerId===owner){if(e.type==='pointerup')stroke.flush();stroke.finish();stroke=null;owner=null}
+  if(!stroke||e.pointerId!==owner||e.type==='lostpointercapture'&&c.hasPointerCapture(owner))return
+  if(e.type==='pointerup'){point(e,true);stroke.flush()}
+  stroke.finish();stroke=null;owner=null
  }
  $('pz').onclick=()=>{ctx.clearRect(0,0,c.width,c.height);$('readP').textContent='ペン・指で入力'}
 }
@@ -89,7 +132,7 @@ $('help').onclick=()=>{
  '<p>フリーハンドでは、グラデーションはドラッグで方向を決め、塗りつぶしは開始点をタップします。テキストは置く位置をタップして、文字を入力するか貼り付けます。</p>'+
  '<h3>サイズと表示倍率を変える</h3><p>作品名の横にある寸法をタップします。「キャンバス」では絵の位置を決めて余白を調整できます。外にはみ出す部分は切り取られます。「画像の拡大・縮小」では全レイヤーを一緒に変形します。表示倍率だけを変えるときは画面下の％をタップしてください。</p>'+
  '<h3>ブラシを登録する</h3><p>数値をタップしてサイズ 1〜512 px、濃度 0〜255 を入力します。「＋ 登録」を押して枠を選ぶか、枠を長押しすると上書きできます。上段はサイズ、下段は濃度です。</p>'+
- '<h3>線を調整する</h3><p>筆圧Sで太さ、筆圧Aで濃度を変えられます。「形状/柔」は縁をぼかし、「曲線」は線の角を丸めます。「補正」を上げると手ブレを抑えます。ドット絵では「形状/柔」と「曲線」をオフにし、「補正」を0にします。</p>'+
+ '<h3>線を調整する</h3><p>筆圧Sで太さ、筆圧Aで濃度を変えられます。右下の「筆圧」でそれぞれの最小値と最大値を指定します。「形状/柔」は縁をぼかし、「曲線」は線の角を丸めます。「補正」を上げると手ブレを抑えます。ドット絵では「形状/柔」と「曲線」をオフにし、「補正」を0にします。</p>'+
  '<h3>色と補助線</h3><p>「カラー」で拡張パレットを選び、右の2列で色相、左のマスで描画色を選びます。「環境」から背景色やグリッドの間隔、色、表示条件を変えられます。</p>'+
  '<h3>ペンと指の使い分け</h3><p>初めてペンを検出すると指が移動用になります。「指で描く」で切り替えられます。ドット絵の場合はアンチエイリアスと筆圧をオフにします。</p>'+
  '<h3>画面を動かす</h3><p>2本指で拡大・移動・回転、2本指タップで取り消し、3本指タップでやり直し。下の全体表示で向きを戻します。小さな画面では左右上のボタンでパネルを開きます。</p>'+
@@ -120,7 +163,11 @@ function showMenu(el){
  menu.style.left=Math.max(area.left+4,Math.min(r.x,area.right-menu.offsetWidth-4))+'px';menu.style.top=(r.bottom+3)+'px'
 }
 document.querySelectorAll('[data-menu]').forEach(el=>el.onclick=()=>{if(ready)showMenu(el)})
-function status(text,ok=false){$('autosave').innerHTML=(ok?icon('check'):'')+'<span></span>';$('autosave').lastChild.textContent=text}
+function status(text,ok=false){
+ const el=$('autosave')
+ if(el.lastChild?.textContent===text&&!!el.querySelector('svg')===ok)return
+ el.innerHTML=(ok?icon('check'):'')+'<span></span>';el.lastChild.textContent=text
+}
 function openDb(){
  return new Promise((resolve,reject)=>{
   const req=indexedDB.open('palette-classic-local',1)

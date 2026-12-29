@@ -108,6 +108,35 @@ test('濃度の筆圧カーブと下限を反映し、線幅は保持する', ()
   }
 })
 
+test('太さと濃度の上下限は独立し、カーブ適用後も範囲内に収まる', () => {
+  const cfg={size:40,density:200,pressureSize:true,pressureDensity:true,
+    minSize:.25,maxSize:.75,minDensity:.2,maxDensity:.8,curve:.5}
+  for(const [p,width,alpha] of [[0,10,40],[.25,20,100],[1,30,160]]){
+    const ctx=surface(48,48)
+    draw(ctx,cfg,[24,24,p])
+    assert.equal(ctx.alpha(24,24),alpha)
+    assert.equal(Array.from({length:48},(_,y)=>ctx.alpha(24,y)).filter(Boolean).length,width)
+  }
+  for(const p of [0,1]){
+    const ctx=surface(48,48)
+    draw(ctx,{...cfg,pressureSize:false,maxDensity:.2},[24,24,p])
+    assert.equal(ctx.alpha(24,42),40)
+    draw(ctx,{...cfg,pressureDensity:false,maxSize:0,minSize:0},[24,24,p])
+    assert.equal(ctx.alpha(24,24),40)
+  }
+})
+
+test('タイルをまたぐ短い線の更新範囲には始点と終点の両方が入る',()=>{
+  const ctx=surface(144,132)
+  const ink=new FreehandStroke(ctx,{size:1,color:'#112233',density:255,aa:false})
+  ink.point(121,126);ink.point(137,130)
+  assert.deepEqual({...ink.dirty},{l:121,t:126,r:138,b:131})
+  ink.dirty=null
+  ink.point(137,130)
+  assert.equal(ink.dirty,null)
+  ink.finish()
+})
+
 test('消しゴムは濃度に応じて透明化し、完全に消した部分には色を残さない', () => {
   const ctx = surface()
   draw(ctx, {}, [16, 16])
