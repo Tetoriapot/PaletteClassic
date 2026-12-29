@@ -55,6 +55,34 @@ test('通信断でも起動でき、作品・別サイト・POSTはキャッシ�
  }
  assert.equal(sw.request('app.js','POST'),undefined)
 })
+test('ベルは未読の情報と新版の待機中に点灯し、更新失敗時に再起動を促さない',()=>{
+ const source=read('files.js').toString()
+ const updates={classList:{toggle(name,value){this[name]=value}},setAttribute(){}}
+ const notes={dataset:{release:'new'},innerHTML:'内容'},pending={}
+ const state={S:{seenRelease:'old'},$:id=>({updates,releaseNotes:notes,pendingUpdate:pending})[id],
+  prefs(){},modal(){},toast:assert.fail}
+ const start=source.indexOf('let updateWaiting=')
+ vm.runInNewContext(source.slice(start,source.indexOf("$('help').onclick",start))+
+  source.slice(source.indexOf('function observeUpdates('),source.indexOf("if('serviceWorker' in navigator")),state)
+ assert.equal(updates.classList.notice,true)
+ updates.onclick()
+ assert.equal(state.S.seenRelease,'new')
+ assert.equal(updates.classList.notice,false)
+ const reg=new EventTarget()
+ reg.active={};state.observeUpdates(reg)
+ for(const installed of [false,true]){
+  const worker=reg.installing=new EventTarget()
+  reg.dispatchEvent(new Event('updatefound'))
+  assert.equal(pending.hidden,true)
+  worker.state=installed?'installed':'redundant'
+  reg.waiting=installed?worker:null
+  worker.dispatchEvent(new Event('statechange'))
+  assert.equal(updates.classList.notice,installed)
+  assert.equal(pending.hidden,!installed)
+ }
+ updates.onclick()
+ assert.equal(updates.classList.notice,true)
+})
 test('更新時に削除するのは同じ配信先の旧アプリキャッシュだけ',async()=>{
  const sw=worker()
  await sw.run('activate')

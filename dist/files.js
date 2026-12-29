@@ -123,6 +123,22 @@ function setupPressureFields(){
  }
  $('pz').onclick=()=>{ctx.clearRect(0,0,c.width,c.height);$('readP').textContent='ペン・指で入力'}
 }
+let updateWaiting=false
+function syncUpdates(waiting=updateWaiting){
+ updateWaiting=waiting
+ const button=$('updates'),unread=S.seenRelease!==$('releaseNotes').dataset.release
+ button.classList.toggle('notice',waiting||unread)
+ button.title=waiting?'更新情報（新版の準備完了）':unread?'更新情報（未読）':'更新情報'
+ button.setAttribute('aria-label',button.title)
+ if($('pendingUpdate'))$('pendingUpdate').hidden=!waiting
+}
+$('updates').onclick=()=>{
+ modal('更新情報',$('releaseNotes').innerHTML)
+ const release=$('releaseNotes').dataset.release
+ if(S.seenRelease!==release){S.seenRelease=release;prefs()}
+ syncUpdates()
+}
+syncUpdates()
 $('help').onclick=()=>{
  modal('Palette Classic の使い方',
  '<h3>白紙から描く</h3><p>「新規」でサイズと背景を選べます。サンプルの目のマークを押すと、背景だけ残して絵を隠せます。</p>'+
@@ -301,7 +317,7 @@ function newDialog(){
  '<p id="limit">長辺 4096 px、合計 629 万画素まで。</p>'+(isExample?'':'<p>現在の自動保存を上書きします。残したい作品は先に保存してください。</p>'),
  '作成',()=>{
   const w=+$('newW').value,h=+$('newH').value
-  if(!validDims(w,h)){$('limit').style.color='#b22';$('limit').textContent='幅と高さを小さくしてください。合計 629 万画素までです。';return false}
+  if(!validDims(w,h)){$('limit').style.color='var(--error, #b22)';$('limit').textContent='幅と高さを小さくしてください。合計 629 万画素までです。';return false}
   blank(w,h,$('paper').value==='white',$('newName').value.trim()||'無題')
  })
  const {startWidth,startHeight}=S.environment
@@ -421,15 +437,29 @@ applyEnvironment()
  if(startBlank)blank(startWidth,startHeight,true,'無題',true)
  else await loadExample(true)
 })()
+function observeUpdates(registration){
+ // Only signal a fully installed update. Never reload a document being edited.
+ const check=()=>syncUpdates(!!registration.waiting&&!!registration.active)
+ let watched=null
+ function watchInstall(){
+  const worker=registration.installing
+  check()
+  if(!worker||worker===watched)return
+  watched=worker
+  worker.addEventListener('statechange',()=>{
+   check()
+   if(worker.state==='activated')toast('オフラインで使えるようになりました')
+   if(worker.state==='redundant'&&!registration.active)toast('オフライン用の保存に失敗しました。通信環境を確認して再読み込みしてください')
+  })
+ }
+ registration.addEventListener('updatefound',watchInstall)
+ watchInstall()
+}
 if('serviceWorker' in navigator && location.protocol==='https:'){
  window.addEventListener('load',async()=>{
   try{
    const registration=await navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'})
-   const worker=registration.installing
-   worker?.addEventListener('statechange',()=>{
-    if(worker.state==='activated')toast('オフラインで使えるようになりました')
-    if(worker.state==='redundant'&&!registration.active)toast('オフライン用の保存に失敗しました。通信環境を確認して再読み込みしてください')
-   })
+   observeUpdates(registration)
   }catch{toast('オフラインの準備ができません。通信環境を確認して再読み込みしてください')}
  })
 }

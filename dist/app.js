@@ -7,7 +7,7 @@ const chips=['#212338','#50536b','#888da8','#c4c7d9','#edeef6','#fff6ec','#ffdcb
 '#283578','#3756bd','#3485e4','#8bc6fc','#8383df','#a369cf','#d379b7','#89544b']
 const presets=[[3,255],[6,255],[12,255],[9,255],[2,255],[1,255],[1,128]]
 const defaultBrush={size:12,density:255,aa:true,soft:false,smooth:false,correction:0,pressure:true,pressureSize:true,pressureDensity:false,minSize:.12,maxSize:1,minDensity:.1,maxDensity:1,curve:1}
-const S={...defaultBrush,color:'#3756bd',previous:'#ffbf38',colorMode:'hsv',paletteHue:null,chips:[...chips],presets:presets.map(x=>x.slice()),finger:true,autoFinger:true,slot:2}
+const S={...defaultBrush,theme:'light',seenRelease:'',color:'#3756bd',previous:'#ffbf38',colorMode:'hsv',paletteHue:null,chips:[...chips],presets:presets.map(x=>x.slice()),finger:true,autoFinger:true,slot:2}
 function readPrefs(p){
  if(!p||typeof p!=='object'||Array.isArray(p))return
  const validColor=c=>typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)
@@ -24,6 +24,8 @@ function readPrefs(p){
  for(const k of ['color','previous'])if(validColor(p[k]))S[k]=p[k]
  if([.5,1,1.8].includes(p.curve))S.curve=p.curve
  if(validNumber(p.correction,0,20))S.correction=p.correction
+ if(p.theme==='dark'||p.theme==='light')S.theme=p.theme
+ if(typeof p.seenRelease==='string')S.seenRelease=p.seenRelease
  if(p.colorMode==='extended')S.colorMode=p.colorMode
  if(validNumber(p.paletteHue,0,359))S.paletteHue=p.paletteHue
  if(!S.pressureSize&&!S.pressureDensity){S.pressure=false;S.pressureSize=true}

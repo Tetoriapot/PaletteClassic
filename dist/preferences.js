@@ -50,6 +50,24 @@ function transparentPick(){
  toast('透明な部分です');return false
 }
 const originalTitle=document.title
+function workspaceBackground(){
+ const color=S.environment.background
+ return S.theme==='dark'&&color===environmentDefaults.background?'#13161e':color
+}
+function applyTheme(){
+ const dark=S.theme==='dark',button=$('themeToggle')
+ document.documentElement.dataset.theme=S.theme
+ stage.style.backgroundColor=workspaceBackground()
+ document.querySelector('meta[name="theme-color"]').content=dark?'#20232d':'#5353bf'
+ button.innerHTML=icon(dark?'sun':'moon')
+ button.title=dark?'ライトモードに切り替え':'ダークモードに切り替え'
+ button.setAttribute('aria-label',button.title)
+}
+$('themeToggle').onclick=()=>{
+ S.theme=S.theme==='dark'?'light':'dark'
+ applyTheme();prefs()
+}
+applyTheme()
 function updateTitle(){document.title=S.environment.titleOnly?docName:originalTitle}
 function warnOnExit(e){
  if(ready&&(gesture||latestSaved!==revision)){
@@ -63,7 +81,7 @@ stage.addEventListener('pointerenter',e=>{
 function applyEnvironment(){
  const env=S.environment
  historyLimit=env.undoCount;trimHistory()
- stage.style.backgroundColor=env.background
+ stage.style.backgroundColor=workspaceBackground()
  document.documentElement.style.setProperty('--check-a',env.checkA)
  document.documentElement.style.setProperty('--check-b',env.checkB)
  $('cursor').style.display='none'
@@ -137,12 +155,15 @@ function populatePreferences(){
  for(const field of content.querySelectorAll('[data-pref]')){
   const value=S.environment[field.dataset.pref]
   if(field.type==='checkbox')field.checked=value
+  else if(field.dataset.pref==='background')field.value=workspaceBackground()
   else field.value=value
  }
 }
 function savePreferences(){
  for(const field of content.querySelectorAll('[data-pref]')){
   const key=field.dataset.pref
+  // Saving other options must not turn the theme's default surround into a custom color.
+  if(key==='background'&&field.value===workspaceBackground())continue
   if(field.type==='checkbox')S.environment[key]=field.checked
   else if(typeof S.environment[key]==='boolean')S.environment[key]=field.value==='true'
   else if(typeof S.environment[key]==='number')S.environment[key]=+field.value

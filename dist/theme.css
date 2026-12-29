@@ -1,0 +1,103 @@
+/* The header keeps both controls available when the panels are collapsed. */
+#top #updates,#top #themeToggle{position:relative;min-width:38px;height:40px}
+#updates.notice::after{content:"";position:absolute;top:7px;right:7px;width:7px;height:7px;border-radius:50%;background:#e1514e;box-shadow:0 0 0 2px var(--panel,#fff)}
+.release+.release{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.release time{font-size:13px;color:var(--accent);font-weight:600}
+#content .release h3{margin-top:12px}
+#content .release p,#content #pendingUpdate p{margin:3px 0 0}
+#pendingUpdate{padding:12px 14px;margin-bottom:14px;background:var(--tint);border-radius:8px}
+#pendingUpdate strong{color:var(--accent);font-size:14px}
+
+@media(max-width:1080px){#top .showViewer span{display:none}}
+@media(max-width:850px){#top .brand{font-size:0;gap:0}}
+@media(max-width:700px){
+ #top button,#top .textmenu{padding-inline:4px}
+ #top #updates,#top #themeToggle{min-width:34px}
+}
+@media(max-width:600px){
+ #top button,#top .textmenu{padding-inline:2px}
+ #top #save{padding-inline:4px;margin-left:0}
+}
+@media(max-width:410px){
+ #top #updates,#top #themeToggle{min-width:30px}
+ #updates.notice::after{right:3px}
+ #top #save .ico{display:none}
+}
+@media(max-width:350px){
+ #top button,#top .textmenu,#top #updates,#top #themeToggle{min-width:26px;padding-inline:1px}
+}
+
+/* Keep the paint, color samples, checkerboard and brush paper independent of interface colors. */
+:root[data-theme=dark]{
+ color-scheme:dark;
+ --ink:#eef0f8;
+ --muted:#b6bdd1;
+ --line:#414759;
+ --panel:#20232d;
+ --base:#292d39;
+ --field:#171a23;
+ --accent:#b3b6ff;
+ --tint:#363963;
+ --error:#ff9d9d;
+ --edge:#555c71;
+}
+[data-theme=dark] body,[data-theme=dark] #top,[data-theme=dark] #studio,[data-theme=dark] aside,
+[data-theme=dark] dialog,[data-theme=dark] #menu,[data-theme=dark] #zoomSheet,
+[data-theme=dark] #nativeShare,[data-theme=dark] #pathActions,[data-theme=dark] #clearRegion,
+[data-theme=dark] #floaters .pcv,[data-theme=dark] .pcv button.pcv-load{
+ background-color:var(--panel);border-color:var(--line)
+}
+[data-theme=dark] aside,[data-theme=dark] #layerList{scrollbar-color:var(--edge) transparent}
+[data-theme=dark] #updates.notice::after{background:#ff9088}
+[data-theme=dark] dialog::backdrop{background:#070a14a6}
+[data-theme=dark] #workspaceHead,[data-theme=dark] #status,[data-theme=dark] .pcv .pcv-head{
+ background:var(--base);border-color:var(--line);color:var(--ink)
+}
+[data-theme=dark] .pcv .pcv-stage,[data-theme=dark] #resultBox{background-color:#13161e}
+[data-theme=dark] .pcv .pcv-stage.pcv-empty{background:var(--field)}
+[data-theme=dark] .pcv .pcv-title:after{opacity:.45}
+[data-theme=dark] #sheet{box-shadow:0 4px 18px #0005,0 0 0 1px #0003}
+[data-theme=dark] .param label,[data-theme=dark] #content p,[data-theme=dark] .layer small,
+[data-theme=dark] .layer button,[data-theme=dark] .layer>svg{color:var(--muted)}
+[data-theme=dark] .layer{border-color:var(--line)}
+[data-theme=dark] .layer.active{background:var(--tint)}
+[data-theme=dark] .layer canvas,[data-theme=dark] #swatches button{border-color:#ffffff38}
+[data-theme=dark] #fg,[data-theme=dark] #previous{box-shadow:inset 0 0 0 1px #ffffff38}
+[data-theme=dark] #tools button,[data-theme=dark] #shapes button,[data-theme=dark] #anchors button{
+ background:var(--base);color:var(--ink);border-color:var(--line)
+}
+[data-theme=dark] #tools button.active,[data-theme=dark] #shapes button.active,
+[data-theme=dark] #anchors button.active,[data-theme=dark] #envTabs button.active,
+[data-theme=dark] #sizer .resizeModes button.active{
+ color:var(--accent);background:var(--tint);border-color:var(--accent)
+}
+[data-theme=dark] #sizer .resizeModes{background:var(--field)}
+[data-theme=dark] #anchors button.active i{box-shadow:0 0 0 3px #777ac5}
+[data-theme=dark] #workspaceHead #resizeDoc,[data-theme=dark] #status #zoom,
+[data-theme=dark] #sizer .factorField,[data-theme=dark] #content .envField input[type=color],
+[data-theme=dark] #stopRows input[type=color],[data-theme=dark] #textValue,
+[data-theme=dark] input:not([type=range],[type=checkbox],[type=color]),[data-theme=dark] select{
+ background-color:var(--field);border-color:var(--edge)
+}
+[data-theme=dark] select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='16' height='16' fill='none' stroke='%23b6bdd1' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")}
+[data-theme=dark] #sizer .factorField:focus-within{border-color:var(--accent)}
+[data-theme=dark] input[type=range]{background-image:linear-gradient(to right,#979bfa var(--pct),var(--edge) var(--pct))}
+[data-theme=dark] input[role=switch]{background:#606779}
+[data-theme=dark] input[role=switch]:checked{background:#777bea}
+[data-theme=dark] #meter div{background:var(--edge)}
+[data-theme=dark] #meter b{background:var(--accent)}
+[data-theme=dark] #content #envError,[data-theme=dark] #content #rangeError,
+[data-theme=dark] #content #resizeNote.warn{color:var(--error)}
+[data-theme=dark] #content #resizeNote.crop{color:#ffbf80}
+[data-theme=dark] #content .pressureGrid input:invalid{border-color:var(--error)}
+[data-theme=dark] #toast{background:#e2e5fa;color:#20232d}
+[data-theme=dark] button.primary,[data-theme=dark] #download{background:#a8adff;border-color:transparent;color:#161832}
+[data-theme=dark] #status #zoom.active{background:var(--tint)}
+@media(hover:hover){
+ [data-theme=dark] button:not(.active,:disabled,.primary):hover,
+ [data-theme=dark] #tools button:not(.active):hover,[data-theme=dark] #shapes button:not(.active):hover,
+ [data-theme=dark] #workspaceHead #resizeDoc:hover,[data-theme=dark] #status #zoom:hover{
+  background-color:#383e50;color:var(--accent)
+ }
+ [data-theme=dark] button.primary:hover{background:#c3c6ff}
+}

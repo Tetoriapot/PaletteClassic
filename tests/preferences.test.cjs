@@ -30,6 +30,25 @@ test('新しい設定がない端末では従来の初期値を使い、不正�
  assert.deepEqual([s.soft,s.smooth,s.correction,s.pressure,s.colorMode,s.paletteHue,...s.presets[0]],
   [true,true,0,false,'extended',null,37,122])
 })
+test('表示モードはライトが初期値。既読の更新情報と配色を復元し、ブラシや背景色を保持する',()=>{
+ const {S,readPrefs}=vm.runInNewContext(section(app,'const chips=','let storedPrefs')+';({S,readPrefs})')
+ readPrefs({theme:'invalid',seenRelease:{},presets:[[37,122]]})
+ assert.deepEqual([S.theme,S.seenRelease],['light',''])
+ readPrefs({theme:'dark',seenRelease:'previous'})
+ const button={setAttribute(name,value){this[name]=value}},root={dataset:{}}
+ const state={S,environmentDefaults:editor().S.environment,document:{documentElement:root,querySelector:()=>({})},
+  stage:{style:{}},$:()=>button,icon:name=>name,prefs(){}}
+ S.environment={...state.environmentDefaults}
+ vm.runInNewContext(section(preferences,'function workspaceBackground(','function updateTitle('),state)
+ assert.deepEqual([root.dataset.theme,S.seenRelease,button.innerHTML,button['aria-label']],['dark','previous','sun','ライトモードに切り替え'])
+ assert.notEqual(state.stage.style.backgroundColor,S.environment.background)
+ button.onclick()
+ assert.equal(state.stage.style.backgroundColor,state.environmentDefaults.background)
+ S.environment.background='#456789'
+ button.onclick()
+ assert.equal(state.stage.style.backgroundColor,'#456789')
+ assert.deepEqual([...S.presets[0]],[37,122])
+})
 test('筆圧S・Aは独立し、両方オフで筆圧を止める。7枠は変えない',()=>{
  const state={S:{presets:[[37,122]]}}
  vm.runInNewContext(section(app,'function settings(','function newCanvas(')+

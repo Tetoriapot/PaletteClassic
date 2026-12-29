@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="./resize.css">
 <link rel="stylesheet" href="./preferences.css">
 <link rel="stylesheet" href="./tools.css">
+<link rel="stylesheet" href="./theme.css">
 </head>
 <body>
 <header id="top">
@@ -28,6 +29,8 @@
  <button class="showViewer" id="refBtn" data-ico="image" title="イメージビュー"><span>イメージビュー</span></button>
  <button class="showViewer" id="prevBtn" data-ico="preview" title="プレビュー"><span>プレビュー</span></button>
  <i class="sep"></i>
+ <button id="updates" data-ico="bell" title="更新情報" aria-haspopup="dialog"></button>
+ <button id="themeToggle" data-ico="moon" title="ダークモードに切り替え"></button>
  <button id="help" data-ico="help" title="使い方"></button>
  <button id="save" data-ico="save" class="primary">保存</button>
 </header>
@@ -131,7 +134,27 @@
 </main>
 <div id="shield" hidden></div><div id="menu" hidden></div>
 <div id="floaters"></div>
-<dialog id="dialog"><form method="dialog" id="form"><div class="heading"><h2 id="title"></h2><button type="button" data-ico="x" id="cancel" title="閉じる"></button></div><div id="content"></div><div id="actions"></div></form></dialog>
+<dialog id="dialog" aria-labelledby="title"><form method="dialog" id="form"><div class="heading"><h2 id="title"></h2><button type="button" data-ico="x" id="cancel" title="閉じる"></button></div><div id="content"></div><div id="actions"></div></form></dialog>
+<template id="releaseNotes" data-release="2026-12-29-theme">
+ <div id="pendingUpdate" role="status" hidden>
+  <strong>新版を使う準備ができました</strong>
+  <p>作品の保存を確認し、Palette Classicのタブとアプリをすべて閉じてから開き直してください。</p>
+ </div>
+ <article class="release">
+  <time datetime="2026-12-29">2026年12月29日</time>
+  <h3>ライトモードとダークモード</h3>
+  <p>右上の月でダークモードに、太陽でライトモードに切り替えられます。作品や資料の色は変わりません。</p>
+  <h3>短い線と筆圧の調整</h3>
+  <p>素早く書いた線が点になる不具合を修正しました。右下の「筆圧」で太さと濃度の最小値・最大値を指定できます。</p>
+  <h3>10種類のツールと形状</h3>
+  <p>水彩、ぼかし、文字の配置、範囲選択などに対応しました。各ツールで形状を選べます。</p>
+ </article>
+ <article class="release">
+  <time datetime="2026-12-26">2026年12月26日</time>
+  <h3>オフラインでの描画と作品の復元</h3>
+  <p>「オフラインで使えるようになりました」と表示されたら、通信を切っても描けます。再起動すると端末に自動保存した作品と設定が戻ります。</p>
+ </article>
+</template>
 <input id="openFile" type="file" hidden><div id="toast" role="status"></div>
 <script src="./icons.js"></script>
 <script src="./brush.js"></script>
