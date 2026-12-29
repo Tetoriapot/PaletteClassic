@@ -18,6 +18,7 @@
  #top #mainMenus .textmenu{display:inline-flex;min-width:0;flex:auto;padding:0 2px;height:39px}
 }
 /* 色を正しく比較できるよう、効果の設定中だけ背景を暗くしない。 */
+dialog.filterDialog,dialog.filterDialog::backdrop{touch-action:none}
 dialog.filterDialog::backdrop{background:transparent}
 dialog.filterDialog{
  width:min(416px,46vw);margin:auto 12px auto auto;padding:16px 18px;
@@ -25,9 +26,14 @@ dialog.filterDialog{
 }
 dialog.filterDialog.filterOpposite{margin:auto auto auto 12px}
 dialog.filterDialog[open],.filterDialog #form{display:flex;flex-direction:column;min-height:0}
-.filterDialog #content{overflow:auto;overscroll-behavior:contain}
+.filterDialog #content{overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
 .filterDialog .heading,.filterDialog #actions{flex:none}
-.filterDialog .heading{height:auto;min-height:36px;margin-bottom:12px}
+.filterDialog .heading{height:auto;min-height:36px;margin-bottom:12px;cursor:grab;touch-action:none}
+.filterDialog .heading::before{
+ content:"";width:12px;height:18px;flex:none;margin-right:6px;
+ background:radial-gradient(circle,var(--muted) 1.3px,transparent 1.5px) 0 0/6px 6px
+}
+.filterDialog.dragging,.filterDialog.dragging .heading{cursor:grabbing}
 #fx-move{margin-left:auto;min-height:36px}
 #filterBody{display:grid;grid-template-columns:min(44%,19dvh) minmax(0,1fr);align-items:center;gap:16px;margin-bottom:16px}
 #filterPreview{display:grid;place-items:center;width:100%;aspect-ratio:1;overflow:hidden;border-radius:8px;border:1px solid var(--line)}
@@ -75,8 +81,9 @@ dialog.filterDialog[open],.filterDialog #form{display:flex;flex-direction:column
  #filterFields input.colorCode{width:80px;padding-inline:2px;font-size:13px}
 }
 @media(max-width:760px) and (orientation:portrait),(max-width:480px){
- dialog.filterDialog{width:min(416px,96vw);max-height:min(calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),max(222px,50dvh - 54px));margin:auto auto 6px}
+ dialog.filterDialog{--fx-vertical:1;width:min(416px,96vw);max-height:min(calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),max(222px,50dvh - 54px));margin:auto auto 6px}
  dialog.filterDialog.filterOpposite{margin:6px auto auto}
  #fx-move .ico{transform:rotate(90deg)}
  #filterBody{grid-template-columns:min(28%,12dvh) minmax(0,1fr)}
 }
+dialog.filterDialog.filterFloating{margin:0;inset:var(--fx-y) auto auto var(--fx-x)}

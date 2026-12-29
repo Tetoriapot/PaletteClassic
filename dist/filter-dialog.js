@@ -46,6 +46,89 @@ function filterControls(kind,fields){
  if(notes[kind])html+='<p>'+notes[kind]+'</p>'
  return html
 }
+// モーダルの背後には入力を渡さず、キャンバス上の2本指だけを表示操作に使う。
+function bindFilterGestures(move){
+ const controller=new AbortController(),{signal}=controller
+ const fingers=new Map()
+ let drag=null,zoom=null
+ function position(x,y){
+  const bounds=$('studio').getBoundingClientRect(),top=$('top').getBoundingClientRect().top
+  const box=dialog.getBoundingClientRect()
+  dialog.style.setProperty('--fx-x',clamp(x,bounds.left+6,bounds.right-box.width-6)+'px')
+  dialog.style.setProperty('--fx-y',clamp(y,top+6,bounds.bottom-box.height-6)+'px')
+  dialog.classList.add('filterFloating')
+ }
+ function dock(){
+  dialog.classList.remove('filterFloating','dragging')
+  dialog.style.removeProperty('--fx-x');dialog.style.removeProperty('--fx-y')
+  drag=null
+ }
+ move.onclick=()=>{
+  const box=dialog.getBoundingClientRect()
+  const vertical=getComputedStyle(dialog).getPropertyValue('--fx-vertical').trim()==='1'
+  const opposite=vertical?box.top+box.bottom>=innerHeight:box.left+box.right>=innerWidth
+  dock()
+  dialog.classList.toggle('filterOpposite',opposite)
+ }
+ function constrain(){
+  if(!dialog.open||!dialog.classList.contains('filterFloating'))return
+  const box=dialog.getBoundingClientRect()
+  position(box.left,box.top)
+ }
+ const observer=new ResizeObserver(constrain)
+ observer.observe(dialog)
+ window.addEventListener('resize',constrain,{signal})
+ dialog.addEventListener('pointerdown',e=>{
+  if(e.button!==0)return
+  if(e.target.closest('.heading')&&!e.target.closest('button')&&!drag&&!fingers.size){
+   e.preventDefault()
+   const box=dialog.getBoundingClientRect()
+   dialog.setPointerCapture(e.pointerId)
+   drag={id:e.pointerId,x:e.clientX-box.left,y:e.clientY-box.top}
+   dialog.classList.add('dragging')
+   return
+  }
+  if(e.pointerType!=='touch'||!onBackdrop(e))return
+  // 通常の外側タップによる取消は残し、複数の指や移動後のクリックは除外する。
+  if(drag||fingers.size)backdropDown=false
+  if(drag||fingers.size>=2)return
+  const r=stage.getBoundingClientRect(),p=locationOnStage(e,r)
+  if(Math.abs(p.x)>r.width/2||Math.abs(p.y)>r.height/2)return
+  dialog.setPointerCapture(e.pointerId)
+  fingers.set(e.pointerId,{...p,sx:p.x,sy:p.y})
+  if(fingers.size===2)zoom=beginPinch(fingers)
+ },{signal})
+ dialog.addEventListener('pointermove',e=>{
+  if(drag?.id===e.pointerId){
+   position(e.clientX-drag.x,e.clientY-drag.y)
+   return
+  }
+  const finger=fingers.get(e.pointerId)
+  if(!finger)return
+  const p=locationOnStage(e)
+  if(Math.hypot(p.x-finger.sx,p.y-finger.sy)>6)backdropDown=false
+  Object.assign(finger,p)
+  if(zoom)updatePinch(zoom,fingers,false)
+ },{signal})
+ function release(e){
+  if(drag?.id===e.pointerId){
+   drag=null;dialog.classList.remove('dragging')
+  }
+  if(fingers.delete(e.pointerId))zoom=null
+ }
+ for(const type of ['pointerup','pointercancel','lostpointercapture'])dialog.addEventListener(type,release,{signal})
+ function preventPageZoom(e){
+  if(e.target!==dialog||!e.cancelable)return
+  if(e.type!=='touchstart'||e.touches.length>1)e.preventDefault()
+ }
+ for(const type of ['gesturestart','gesturechange','gestureend','touchstart','touchmove']){
+  dialog.addEventListener(type,preventPageZoom,{signal,passive:false})
+ }
+ window.addEventListener('blur',()=>{
+  drag=zoom=null;fingers.clear();dialog.classList.remove('dragging');backdropDown=false
+ },{signal})
+ return ()=>{controller.abort();observer.disconnect();dock()}
+}
 function filterDialog(kind){
  if(!editable())return
  if(active.locked||!active.visible||!active.opacity){
@@ -70,8 +153,8 @@ function filterDialog(kind){
  move.type='button';move.id='fx-move';move.className='small'
  move.innerHTML=icon('swap')+'<span>位置切替</span>'
  move.setAttribute('aria-label','位置切替（設定画面を反対側に移動）')
- move.onclick=()=>dialog.classList.toggle('filterOpposite')
  $('cancel').before(move)
+ const unbindGestures=bindFilterGestures(move)
  $('fx-scope').textContent='適用先　'+target.name+(mask?'（選択範囲内）':'')
  if(fields.length||tint)$('actions').insertAdjacentHTML('afterbegin','<button type="button" id="fx-reset">リセット</button>')
  const canvas=$('fx-image'),preview=$('fx-preview'),message=$('fx-error')
@@ -205,6 +288,7 @@ function filterDialog(kind){
  if(field('reset'))field('reset').onclick=reset
  preview.onchange=queuePreview
  dialog.addEventListener('close',()=>{
+  unbindGestures()
   cancelAnimationFrame(frame)
   restoreCanvas()
   canvas.width=0;move.remove()

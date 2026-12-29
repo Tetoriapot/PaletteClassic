@@ -213,15 +213,23 @@ function finishDraw(cancel=false,e=null){
  if(g.shape!=='free'&&g.points.length<2)return toast('ドラッグして形状を指定してください')
  commitTool(g)
 }
-function navPoints(){
- const [a,b]=Array.from(touches.values())
+function navPoints(points){
+ const [a,b]=points.values()
  if(!a||!b)return null
  return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,Math.hypot(b.x-a.x,b.y-a.y)),a:Math.atan2(b.y-a.y,b.x-a.x)}
 }
-function startNav(){
- const a=navPoints()
- if(!a){pinch=null;return}
- pinch={...a,z:V.z,angle:V.a,anchor:localPoint(a)}
+function beginPinch(points){
+ const a=navPoints(points)
+ return a&&{...a,z:V.z,angle:V.a,anchor:localPoint(a)}
+}
+function updatePinch(start,points,rotate){
+ const b=navPoints(points)
+ V.fit=false;V.z=clamp(start.z*b.d/start.d,Math.min(.04,fitLevel()),64)
+ if(rotate){
+  V.a=start.angle+b.a-start.a
+  if(Math.abs(V.a)<.045)V.a=0
+ }
+ placeAt(start.anchor,b);updateView()
 }
 function pan(e,p){
  if(panStart&&panStart.id===e.pointerId){
@@ -264,7 +272,7 @@ stage.onpointerdown=e=>{
   tap.count=Math.max(tap.count,touches.size)
   if(touches.size>=2){
    if(gesture?.kind==='touch')finishDraw(true)
-   panStart=null;startNav();return
+   panStart=null;pinch=beginPinch(touches);return
   }
  }
  if(gesture)return
@@ -323,11 +331,7 @@ stage.onpointermove=e=>{
   if(Math.hypot(p.x-saved.sx,p.y-saved.sy)>6)tap.moved=true
   if(touches.size>=2&&pinch){
    if(!tap.moved)return
-   const b=navPoints()
-   V.fit=false;V.z=clamp(pinch.z*b.d/pinch.d,Math.min(.04,fitLevel()),64)
-   V.a=pinch.angle+b.a-pinch.a
-   if(Math.abs(V.a)<.045)V.a=0
-   placeAt(pinch.anchor,b);updateView();return
+   updatePinch(pinch,touches,true);return
   }
  }
  if(panStart?.id===e.pointerId)return pan(e,p)
@@ -350,7 +354,7 @@ function pointerEnd(e,canceled=false){
  if(!touches.has(e.pointerId))return
  touches.delete(e.pointerId)
  if(canceled)tap.moved=true
- if(touches.size>1)startNav()
+ if(touches.size>1)pinch=beginPinch(touches)
  if(touches.size===1){
   pinch=null
   const [id,p]=touches.entries().next().value

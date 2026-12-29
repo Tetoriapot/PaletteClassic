@@ -106,12 +106,13 @@ test('カラーの確定前は表示合成だけを差し替え、オフとキ�
  const flatten=app.slice(app.indexOf('function flatten('),app.indexOf('function firstMarkPatch('))
  vm.runInNewContext(flatten+read('filter-dialog.js')+";filterDialog('negative')",{
   W:1,H:1,active,layers,composite,zoomContext:{},drawZoom(){zoomUpdates++},
-  window:{refreshPreview(){previews++}},PixelFilters:fx,S:{},pathDraft:null,region:null,
+  window:{refreshPreview(){previews++},addEventListener(){}},PixelFilters:fx,S:{},pathDraft:null,region:null,
+  AbortController,ResizeObserver:class{observe(){} disconnect(){}},
   editable:()=>true,entire:()=>({parts:[{pix:original}]}),
   ImageData:class{data=new Uint8ClampedArray(4)},
   $:id=>elements[id],icon:()=>'',modal(){},document:{createElement:()=>({setAttribute(){},remove(){}})},
   content:{querySelectorAll:()=>[],replaceChildren(){}},
-  dialog:{open:true,classList:{add(){},remove(){}},addEventListener(type,fn){if(type==='close')close=fn}},
+  dialog:{open:true,style:{removeProperty(){}},classList:{add(){},remove(){}},addEventListener(type,fn){if(type==='close')close=fn}},
   requestAnimationFrame(fn){tick=fn;return 1},cancelAnimationFrame(){tick=null}
  })
  const expected=source=>[['背景',1,'source-over'],[source,.6,'multiply'],['光',1,'screen']]
@@ -128,4 +129,68 @@ test('カラーの確定前は表示合成だけを差し替え、オフとキ�
  assert.deepEqual(draws,expected(original))
  assert.deepEqual([...active.c.data],[10,60,180,255])
  assert.equal(zoomUpdates,4);assert.equal(previews,4)
+})
+
+function gestureSession(){
+ const view=read('view.js')
+ const code=view.slice(view.indexOf('function locationOnStage('),view.indexOf('function fitLevel('))+
+  view.slice(view.indexOf('function navPoints('),view.indexOf('function pan('))+read('filter-dialog.js')
+ const handlers={},props=new Map(),classes=new Set()
+ const dialog={
+  closest:()=>null,setPointerCapture(){},
+  getBoundingClientRect:()=>({left:600,top:100,width:300,height:380}),
+  addEventListener(type,fn,{signal}){handlers[type]=e=>{if(!signal.aborted)fn(e)}},
+  style:{setProperty:(k,v)=>props.set(k,v),removeProperty:k=>props.delete(k)},
+  classList:{add:c=>classes.add(c),remove:(...list)=>list.forEach(c=>classes.delete(c))}
+ }
+ const rect={left:20,top:25,right:980,bottom:780,width:960,height:755}
+ const app={dialog,window:{addEventListener(){}},AbortController,ResizeObserver:class{observe(){} disconnect(){}},
+  $:()=>({getBoundingClientRect:()=>rect}),stage:{getBoundingClientRect:()=>rect},
+  W:600,H:400,V:{x:15,y:-8,z:2,a:.3,flip:true,fit:false},
+  updateView(){},fitLevel:()=>1,clamp:(v,l,h)=>Math.max(l,Math.min(h,v)),
+  onBackdrop:e=>e.target===dialog,backdropDown:true}
+ vm.runInNewContext(code+';this.cleanup=bindFilterGestures({})',app)
+ const send=(type,id,x,y,target=dialog,pointerType='touch')=>handlers['pointer'+type]({
+  target,pointerType,pointerId:id,button:0,clientX:x,clientY:y,preventDefault(){}
+ })
+ return {app,props,classes,send}
+}
+test('設定画面の見出しをドラッグしても表示倍率は変わらず、画面の上下左右を越えない',()=>{
+ const {app,props,classes,send}=gestureSession(),start={...app.V}
+ const heading={closest:q=>q==='.heading'}
+ send('down',1,615,120,heading,'pen')
+ send('move',1,245,140)
+ const xy=()=>[props.get('--fx-x'),props.get('--fx-y')]
+ assert.deepEqual(xy(),['230px','120px'])
+ send('move',1,0,0)
+ assert.deepEqual(xy(),['26px','31px'])
+ send('move',1,1100,900)
+ assert.deepEqual(xy(),['674px','394px'])
+ send('cancel',1)
+ send('move',1,400,400)
+ assert.deepEqual(xy(),['674px','394px'])
+ assert.deepEqual(app.V,start)
+ app.cleanup()
+ assert.equal(classes.size+props.size,0)
+})
+test('プレビュー中は2本指の中心にある画素を保って移動・拡縮し、回転や1本指の移動を抑える',()=>{
+ const {app,send}=gestureSession(),start={...app.V}
+ send('down',1,250,400);send('move',1,300,400)
+ assert.deepEqual(app.V,start)
+ send('down',2,400,400)
+ assert.equal(app.backdropDown,false)
+ const at=(clientX,clientY)=>app.localPoint(app.locationOnStage({clientX,clientY}))
+ const anchor=at(350,400)
+ send('move',1,360,370);send('move',2,480,530)
+ assert.equal(app.V.z,4);assert.equal(app.V.a,start.a);assert.equal(app.V.flip,true)
+ const now=at(420,450)
+ assert.ok(Math.hypot(now.x-anchor.x,now.y-anchor.y)<1e-8)
+ send('move',2,390,410)
+ assert.equal(app.V.z,1)
+ const final={...app.V}
+ send('up',2);send('move',1,110,270)
+ assert.deepEqual(app.V,final)
+ app.cleanup()
+ send('down',2,200,200);send('move',2,450,300)
+ assert.deepEqual(app.V,final)
 })
