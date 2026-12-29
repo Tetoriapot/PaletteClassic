@@ -39,7 +39,8 @@ try{
 }catch{storedPrefs=null}
 let noStore=false,toastTimer,tool='pen',arming=false,W=1440,H=1440,layers=[],active=null,docName='星の海',ready=false,gesture=null,revision=0,isExample=false
 const display=$('display'),composite=display.getContext('2d'),stage=$('stage')
-const tools={pen:'ペン',eraser:'消しゴム',bucket:'塗りつぶし',dropper:'スポイト',line:'直線',rect:'長方形',circle:'楕円',hand:'手のひら'}
+const tools={pen:'ペン',graphite:'鉛筆',watercolor:'水彩',eraser:'消しゴム',blur:'ぼかし',smudge:'指',gradient:'グラデーション',bucket:'塗りつぶし',text:'テキスト',select:'範囲選択'}
+const navigationTools={dropper:'スポイト',hand:'手のひら'}
 function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2400)}
 function prefs(){
  try{
@@ -59,16 +60,19 @@ function ctxOf(c){return c.getContext('2d',{willReadFrequently:true})}
 function fillSlider(el){el.style.setProperty('--pct',100*(el.value-el.min)/(el.max-el.min)+'%')}
 function setActive(el,v){el.classList.toggle('active',!!v);el.setAttribute('aria-pressed',String(!!v))}
 function setTool(name){
+ if(gesture)return
+ if(tool!==name)window.cancelPath?.()
  tool=name
- $('toolName').textContent=name==='eraser'?eraserLabel():tools[name]
- Object.keys(tools).forEach(k=>setActive($('tool-'+k),k===name))
+ $('toolName').textContent=name==='eraser'?eraserLabel():tools[name]||navigationTools[name]
+ for(const k in {...tools,...navigationTools})setActive($('tool-'+k),k===name)
  stage.style.cursor=({hand:'grab',dropper:'copy'})[tool]||'crosshair'
  $('cursor').style.display='none'
+ window.updateToolPanel?.()
  drawTip()
 }
-for(const k in tools){
- const el=document.createElement('button');el.title=tools[k];el.setAttribute('aria-label',el.title);el.id='tool-'+k
- el.innerHTML=icon(k);el.onclick=()=>setTool(k);$('tools').append(el)
+for(const k in {...tools,...navigationTools}){
+ const el=document.createElement('button');el.title=tools[k]||navigationTools[k];el.setAttribute('aria-label',el.title);el.id='tool-'+k
+ el.innerHTML=icon(k);el.onclick=()=>setTool(k);$(tools[k]?'tools':'navigationTools').append(el)
 }
 $('pick').onclick=()=>setTool('dropper')
 let tipId
@@ -76,7 +80,7 @@ function drawTip(){
  if(tipId)return
  tipId=requestAnimationFrame(()=>{
   tipId=0
-  const a=$('dot').firstElementChild,b=$('strokeSample'),ctx=ctxOf(a),s=settings(tool==='eraser')
+  const a=$('dot').firstElementChild,b=$('strokeSample'),ctx=ctxOf(a),s=window.brushFor?.(tool)||settings()
   ctx.clearRect(0,0,a.width,a.height)
   let dot=new InkStroke(ctx,{...s,eraser:false,size:Math.min(52,s.size)})
   dot.point(28,28,1);dot.finish()
@@ -95,6 +99,7 @@ function updateControls(skip){
   $(r).setAttribute('aria-valuetext',String(S[k]));fillSlider($(r))
  }
  for(const k of ['aa','soft','smooth','pressure','finger'])$(k).checked=S[k]
+ window.syncTipOptions?.()
  for(const k of ['pressureSize','pressureDensity'])$(k).checked=S.pressure&&S[k]
  $('correction').value=S.correction
  $('targets').textContent=!S.pressure?'設定':S.pressureSize?(S.pressureDensity?'両方':'サイズ'):'濃度'
@@ -184,6 +189,7 @@ function setColor(c,retain=false,{skipHex=false,save=true,keepPalette=false}={})
  $('hue').firstElementChild.style.top=hue/3.6+'%'
  Array.from($('swatches').children).forEach((el,i)=>el.classList.toggle('chosen',S.chips[i]===c))
  if(S.colorMode==='extended')renderExtended()
+ window.updateGradientStrip?.()
  drawTip();if(!retain&&save)prefs()
 }
 function useHSV(){
@@ -271,6 +277,7 @@ $('colorMode').onchange=e=>{S.colorMode=e.target.value;showColorMode();prefs()}
 palette();setColor(S.color,false,{save:false,keepPalette:S.paletteHue!==null});showColorMode();updateControls();setTool(tool)
 // Layer order is bottom to top. Store only modified brush tiles in drawing history.
 const past=[],future=[]
+let region=null
 let historyLimit=60
 function makeLayer(name,locked=false){
  const c=newCanvas(),ctx=ctxOf(c)
@@ -300,7 +307,8 @@ function trimHistory(){
 }
 function remember(bytes=0){record({state:snapshot(),bytes})}
 function tileOp(ink,layer=active){
- const parts=Array.from(ink.tiles.values(),t=>({x:t.x,y:t.y,pix:new ImageData(t.original,t.w)}))
+ const parts=[]
+ for(const t of ink.tiles.values())if(t.changed)parts.push({x:t.x,y:t.y,pix:new ImageData(t.original,t.w)})
  return {layer,parts,bytes:parts.reduce((n,t)=>n+t.pix.data.length,0)}
 }
 function entire(l=active){return {layer:l,parts:[{x:0,y:0,pix:l.ctx.getImageData(0,0,W,H)}],bytes:W*H*4}}
@@ -314,8 +322,14 @@ function revertPixels(op,swap){
 }
 function historyStep(redo){
  if(!ready||gesture)return
+ globalThis.cancelPath?.()
  const from=redo?future:past,to=redo?past:future,op=from.pop()
  if(!op)return
+ if('region' in op){
+  const current=region
+  region=op.region;op.region=current;to.push(op)
+  showLayers();refreshGuides();return
+ }
  if(op.resized){
   op.resized=swapDimensions(op.resized)
   op.bytes=op.resized.w*op.resized.h*op.resized.layers.length*4
@@ -346,6 +360,8 @@ function showLayers(){
  $('blend').value=active.mode;$('lock').innerHTML=icon(active.locked?'lock':'unlock')
  setActive($('lock'),active.locked)
  $('clearLayer').disabled=active.locked
+ $('clearLayer').title=region?'選択範囲をクリア':'レイヤーをクリア'
+ $('clearLayer').setAttribute('aria-label',$('clearLayer').title)
  const list=$('layerList'),pos=list.scrollTop;list.replaceChildren()
  for(const l of [...layers].reverse()){
   const el=document.createElement('div');el.className='layer'+(l===active?' active':'')
@@ -368,6 +384,7 @@ function showLayers(){
   list.append(el)
  }
  list.scrollTop=pos
+ window.refreshReferences?.()
 }
 function selectLayer(layer){
  if(!editable()||active===layer)return
@@ -414,6 +431,7 @@ $('remove').onclick=()=>{
 }
 $('clearLayer').onclick=()=>{
  if(!editable()||active.locked)return
+ if(region)return clearInsideRegion()
  record(entire());active.ctx.clearRect(0,0,W,H);edited()
 }
 function moveLayer(dir){
@@ -432,35 +450,44 @@ $('opacity').oninput=()=>{
  active.opacity=+$('opacity').value;fillSlider($('opacity'));$('alpha').textContent=active.opacity+'%';render()
 }
 $('opacity').onchange=()=>{if(opacityStart){record({state:opacityStart});opacityStart=null;edited()}}
-function bucket(x,y,erase=false){
+function bucket(x,y,erase=false,options={}){
  // A merged reference can guide the eraser, but only the active layer is edited.
  if(!S.density)return
  const px=Math.floor(x),py=Math.floor(y),ctx=active.ctx
  const image=ctx.getImageData(0,0,W,H),arr=new Uint32Array(image.data.buffer)
- const merged=erase&&!S.environment.eraseActive
+ const merged=options.merged??(erase&&!S.environment.eraseActive)
  if(merged)flatten()
- const ref=merged?new Uint32Array(composite.getImageData(0,0,W,H).data.buffer):arr
+ const source=merged?composite:options.reference
+ const ref=source?new Uint32Array(source.getImageData(0,0,W,H).data.buffer):arr
  const match=ref[py*W+px],col=S.color.slice(1).match(/../g).map(x=>parseInt(x,16))
  const value=new Uint32Array(new Uint8ClampedArray([...col,S.density]).buffer)[0]
- if(!erase&&match===value)return
- if(erase&&!merged&&!image.data[(py*W+px)*4+3])return
+ if(!erase&&!source&&!options.tolerance&&match===value)return
+ if(erase&&!source&&!options.tolerance&&!image.data[(py*W+px)*4+3])return
+ const visited=new Uint8Array(W*H)
+ const same=i=>{
+  if(i<0||i>=ref.length||visited[i]||options.region&&!options.region[i]||options.mask&&!options.mask[i])return false
+  if(ref[i]===match)return true
+  if(!options.tolerance)return false
+  for(let shift=0;shift<32;shift+=8)if(Math.abs((ref[i]>>>shift&255)-(match>>>shift&255))>options.tolerance)return false
+  return true
+ }
  let changed=false
  const stack=[py*W+px]
  while(stack.length){
-  const n=stack.pop();if(ref[n]!==match)continue
+  const n=stack.pop();if(!same(n))continue
   const left=n-n%W,right=left+W
   let i=n,up=false,down=false
-  while(i>left&&ref[i-1]===match)i--
-  for(;i<right&&ref[i]===match;i++){
+  while(i>left&&same(i-1))i--
+  for(;i<right&&same(i);i++){
+   visited[i]=1
    if(erase){
-    if(merged)ref[i]=~match
     const alpha=i*4+3,before=image.data[alpha]
     image.data[alpha]=Math.floor(before*(255-S.density)/255)
     if(!image.data[alpha])arr[i]=0
     if(before)changed=true
-   }else{arr[i]=value;changed=true}
-   if(ref[i-W]===match){if(!up)stack.push(i-W);up=true}else up=false
-   if(ref[i+W]===match){if(!down)stack.push(i+W);down=true}else down=false
+   }else if(arr[i]!==value){arr[i]=value;changed=true}
+   if(same(i-W)){if(!up)stack.push(i-W);up=true}else up=false
+   if(same(i+W)){if(!down)stack.push(i+W);down=true}else down=false
   }
  }
  if(!changed)return

@@ -2,7 +2,9 @@
 // Keep both sets of layer objects intact. Earlier strokes and later strokes
 // each refer to their own layer by identity, even after multiple resizes.
 function swapDimensions(next){
- const previous={w:W,h:H,layers,active,view:{...V}}
+ const previous={w:W,h:H,layers,active,view:{...V},region}
+ region=next.region||null
+ globalThis.cancelPath?.()
  W=next.w;H=next.h;layers=next.layers;active=next.active
  if(W<display.width)display.width=W
  if(H!==display.height)display.height=H

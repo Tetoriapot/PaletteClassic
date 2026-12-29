@@ -9,6 +9,7 @@ const { runInNewContext } = require('node:vm')
 const file = join(__dirname, '..', 'dist', 'brush.js')
 const InkStroke = runInNewContext(readFileSync(file, 'utf8') + '\nInkStroke', {}, { filename: file })
 const FreehandStroke = runInNewContext(readFileSync(file, 'utf8') + '\nFreehandStroke', {}, { filename: file })
+const WetStroke = runInNewContext(readFileSync(file,'utf8')+'\n'+readFileSync(join(__dirname,'../dist/effects.js'),'utf8')+'\nWetStroke')
 
 function surface(width = 32, height = 32) {
   const pixels = new Uint8ClampedArray(width * height * 4)
@@ -157,4 +158,52 @@ test('補正0は従来の線と一致し、曲線と手ブレ補正はそれぞ�
     assert.equal(ink.tiles.size,1)
     ink.finish()
   }
+})
+
+test('9pxの鉛筆は丸・四角・ひし形で輪郭が異なり、中間濃度を作らない',()=>{
+  for(const [tip,area] of [['round',69],['square',81],['diamond',41]]){
+    const ctx=surface()
+    draw(ctx,{tip},[15,15])
+    assert.equal(ctx.alphas().filter(Boolean).length,area)
+    assert.ok(ctx.alphas().every(a=>a===0||a===255))
+  }
+})
+
+function wet(ctx,effect,settings,...points){
+  const stroke=new WetStroke(ctx,{size:9,color:'#ff0000',density:255,aa:true,water:30,mix:80,
+    blur:85,smudge:90,effect,...settings})
+  for(const p of points)stroke.point(...p)
+  stroke.flush();stroke.finish()
+}
+test('水の量を増やすと薄くなり、混色を強めた長い線でも描画色が残る',()=>{
+  const ctx=surface(160,36)
+  wet(ctx,'watercolor',{water:0},[8.5,8.5])
+  wet(ctx,'watercolor',{water:85},[22.5,8.5])
+  assert.ok(ctx.alpha(8,8)>ctx.alpha(22,8))
+  draw(ctx,{color:'#0000ff',size:12},[2,24],[157,24])
+  wet(ctx,'watercolor',{mix:85},[5,24],[153,24])
+  for(const x of [8,80,130,149]){
+    const [red,,blue,a]=ctx.at(x,24)
+    assert.ok(red>0&&blue>0);assert.equal(a,255)
+  }
+})
+test('ぼかしは透明境界の色を保ち、指は動かした方向へ色を移す',()=>{
+  const ctx=surface(64,32)
+  draw(ctx,{size:11,color:'#ff0000'},[16,16])
+  wet(ctx,'blur',{size:15},[21,16])
+  const [r,,,a]=ctx.at(22,16)
+  assert.equal(r,255);assert.ok(a>0&&a<255)
+  wet(ctx,'smudge',{size:15},[16,16],[42,16])
+  assert.ok(ctx.alpha(32,16)>0);assert.equal(ctx.alpha(7,16),0)
+})
+test('選択マスクはタイルをまたぐペン、消しゴム、水彩、ぼかし、指に共通',()=>{
+  const ctx=surface(160,32),region=new Uint8Array(160*32)
+  for(let y=0;y<32;y++)region.fill(255,160*y+125,160*y+132)
+  draw(ctx,{region},[110,16],[145,16])
+  assert.equal(ctx.alpha(124,16),0);assert.equal(ctx.alpha(130,16),255)
+  draw(ctx,{region,eraser:true},[100,16],[150,16])
+  assert.ok(ctx.alphas().every(a=>!a))
+  for(const effect of ['watercolor','blur','smudge'])wet(ctx,effect,{region},[115,16],[146,16])
+  assert.ok(ctx.alpha(128,16)>0)
+  assert.equal(ctx.alpha(124,16)+ctx.alpha(132,16),0)
 })

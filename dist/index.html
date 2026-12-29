@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="./viewers.css">
 <link rel="stylesheet" href="./resize.css">
 <link rel="stylesheet" href="./preferences.css">
+<link rel="stylesheet" href="./tools.css">
 </head>
 <body>
 <header id="top">
@@ -32,8 +33,11 @@
 </header>
 <main id="studio">
  <aside class="left" id="left">
-  <section><div class="heading"><h2>ツール</h2><span class="caption" id="toolName">ペン</span></div>
-   <div id="tools"></div>
+  <section id="toolPanel"><div class="heading"><h2>ツール</h2><span class="caption" id="toolName">ペン</span></div>
+   <div id="tools" role="group" aria-label="ツール"></div>
+   <div class="heading" id="shapeHead"><h3>形状</h3><span class="caption" id="shapeName"></span></div>
+   <div id="shapes" role="group" aria-label="形状"></div>
+   <div id="toolOptions"></div>
   </section>
   <section id="control">
    <div class="heading"><h2>コントロール</h2><button id="resetbrush" title="ブラシを初期値に戻す" data-ico="reset"></button></div>
@@ -63,15 +67,30 @@
    <button id="rename" title="作品名を変更"><span id="docName">星の海</span><i data-ico="pencil"></i></button>
    <button id="resizeDoc" title="サイズ変更" aria-haspopup="dialog" data-ico="expand"><span id="dims"></span><span class="sizeHint">サイズ変更</span></button>
    <div class="grow"></div>
+   <div id="navigationTools" role="group" aria-label="スポイトと画面移動"></div>
    <button data-ico="fileplus" id="new" title="新規キャンバス">新規</button>
    <button data-ico="focus" id="focus" title="パネルを隠す"></button>
    <button id="showRight" data-ico="layers" title="カラー・レイヤー"></button>
   </div>
   <div id="stage" tabindex="-1" aria-label="描画領域">
-   <div id="sheet" class="checkers"><canvas id="display"></canvas></div>
+   <div id="sheet" class="checkers"><canvas id="display"></canvas>
+    <svg id="guides" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+     <defs>
+      <linearGradient id="linePaint" gradientUnits="userSpaceOnUse"></linearGradient>
+      <radialGradient id="circlePaint" gradientUnits="userSpaceOnUse"></radialGradient>
+      <mask id="selectedPaint" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%"><path id="paintClip"/></mask>
+     </defs>
+     <path id="regionBand"/><path id="regionBase"/><path id="regionEdge"/><path id="shapeBody"/><path id="pathBase"/><path id="pathEdge"/>
+     <path id="handles"/><g id="nodes"></g>
+    </svg>
+   </div>
    <canvas id="gridOverlay" hidden aria-hidden="true"></canvas>
    <div id="cursor"></div>
   </div>
+  <div id="pathActions" hidden>
+   <span id="pathHelp"></span><button id="pathBack" title="1点戻す" data-ico="undo"></button><button id="pathCancel">取消</button><button class="primary" id="pathApply">確定</button>
+  </div>
+  <button id="clearRegion" data-ico="x" hidden>選択解除</button>
   <div id="status">
     <span id="autosave" class="caption" role="status"></span>
     <div class="grow"></div>
@@ -115,6 +134,9 @@
 <script src="./brush.js"></script>
 <script src="./app.js"></script>
 <script src="./preferences.js"></script>
+<script src="./effects.js"></script>
+<script src="./shapes.js"></script>
+<script src="./tools.js"></script>
 <script src="./viewers.js"></script>
 <script src="./view.js"></script>
 <script src="./files.js"></script>

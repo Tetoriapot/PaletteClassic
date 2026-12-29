@@ -12,7 +12,16 @@ function modal(title,html,ok='',submit=()=>true,secondary='キャンセル'){
  if(!dialog.open)dialog.showModal()
 }
 $('cancel').onclick=()=>dialog.close()
-dialog.onclick=e=>{if(e.target===dialog){let r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientY<r.top||e.clientX>r.right||e.clientY>r.bottom)dialog.close()}}
+function onBackdrop(e){
+ const r=dialog.getBoundingClientRect()
+ return e.target===dialog&&(e.clientX<r.left||e.clientY<r.top||e.clientX>r.right||e.clientY>r.bottom)
+}
+let backdropDown=false
+dialog.onpointerdown=e=>{backdropDown=onBackdrop(e)}
+dialog.onclick=e=>{
+ if(backdropDown&&onBackdrop(e))dialog.close()
+ backdropDown=false
+}
 function question(title,description,ok,action){
  modal(title,'<p></p>',ok,()=>{dialog.close();action();return false});content.firstChild.textContent=description
 }
@@ -74,11 +83,15 @@ function setupPressureFields(){
 $('help').onclick=()=>{
  modal('Palette Classic の使い方',
  '<h3>白紙から描く</h3><p>「新規」でサイズと背景を選べます。サンプルの目のマークを押すと、背景だけ残して絵を隠せます。</p>'+
+ '<h3>ツールと形状</h3><p>左上でツールを選び、その下で形状を選びます。鉛筆は丸・四角・ひし形を選べます。水彩は水の量と混色を調整できます。「指」は色を引き延ばします。画面移動とスポイトはキャンバスの上にあります。</p>'+
+ '<p>連続直線・集中線・曲線は順に点を打ちます。ベジェ曲線は始点と終点を指定し、制御点を追加します。点をドラッグして調整し、「確定」を押します。</p>'+
+ '<h3>選択範囲に色や文字を入れる</h3><p>「範囲選択」で囲んでからツールを切り替えます。中を塗るときは塗りの長方形や楕円を選びます。「選択解除」で全体に描けます。</p>'+
+ '<p>フリーハンドでは、グラデーションはドラッグで方向を決め、塗りつぶしは開始点をタップします。テキストは置く位置をタップして、文字を入力するか貼り付けます。</p>'+
  '<h3>サイズと表示倍率を変える</h3><p>作品名の横にある寸法をタップします。「キャンバス」では絵の位置を決めて余白を調整できます。外にはみ出す部分は切り取られます。「画像の拡大・縮小」では全レイヤーを一緒に変形します。表示倍率だけを変えるときは画面下の％をタップしてください。</p>'+
  '<h3>ブラシを登録する</h3><p>数値をタップしてサイズ 1〜512 px、濃度 0〜255 を入力します。「＋ 登録」を押して枠を選ぶか、枠を長押しすると上書きできます。上段はサイズ、下段は濃度です。</p>'+
  '<h3>線を調整する</h3><p>筆圧Sで太さ、筆圧Aで濃度を変えられます。「形状/柔」は縁をぼかし、「曲線」は線の角を丸めます。「補正」を上げると手ブレを抑えます。ドット絵では「形状/柔」と「曲線」をオフにし、「補正」を0にします。</p>'+
  '<h3>色と補助線</h3><p>「カラー」で拡張パレットを選び、右の2列で色相、左のマスで描画色を選びます。「環境」から背景色やグリッドの間隔、色、表示条件を変えられます。</p>'+
- '<h3>ペンと指の使い分け</h3><p>初めてペンを検出すると指が移動用になります。「指で描く」で切り替えられます。筆圧はペンと消しゴムに反映します。ドット絵の場合はアンチエイリアスと筆圧をオフにします。</p>'+
+ '<h3>ペンと指の使い分け</h3><p>初めてペンを検出すると指が移動用になります。「指で描く」で切り替えられます。ドット絵の場合はアンチエイリアスと筆圧をオフにします。</p>'+
  '<h3>画面を動かす</h3><p>2本指で拡大・移動・回転、2本指タップで取り消し、3本指タップでやり直し。下の全体表示で向きを戻します。小さな画面では左右上のボタンでパネルを開きます。</p>'+
  '<h3>資料と仕上がりを見る</h3><p>上部の画像アイコンは資料用、目のアイコンは作品用です。小窓の上部をドラッグして移動し、右下でサイズを調整します。小窓のスポイトで色を拾えます。</p>'+
  '<h3>作品を残す</h3><p>このブラウザに最後の1作品を自動保存します。新規作成や別の作品を開く前に「保存」からレイヤー付きの作品ファイルを書き出してください。資料と履歴は含みません。</p>'+
@@ -90,7 +103,7 @@ function showMenu(el){
  const actions={
   environment:[['sliders','環境設定',environmentDialog],['grid','グリッド設定',gridDialog],null,...gridMenuItems()],
   file:[['fileplus','新規キャンバス',newDialog],['expand','サイズ変更',()=>sizeDialog()],['open','作品・画像を開く',()=>pickFile(false)],['import','画像をレイヤーに追加',()=>pickFile(true)],null,['save','保存・書き出し',saveDialog],['image','サンプルを開く',()=>confirmReplace(loadExample)],null,['help','使い方',()=>$('help').click()]],
-  edit:[['undo','元に戻す',()=>historyStep(false),!past.length],['redo','やり直す',()=>historyStep(true),!future.length],null,['rect','キャンバスサイズ変更',()=>sizeDialog()],['expand','画像の拡大・縮小',()=>sizeDialog('scale')],null,['copy','レイヤーを複製',()=>addLayer(true)],['clear','レイヤーをクリア',()=>$('clearLayer').click(),active?.locked],['pencil','作品名を変更',()=>rename(false)]],
+  edit:[['undo','元に戻す',()=>historyStep(false),!past.length],['redo','やり直す',()=>historyStep(true),!future.length],null,['rect','キャンバスサイズ変更',()=>sizeDialog()],['expand','画像の拡大・縮小',()=>sizeDialog('scale')],null,['copy','レイヤーを複製',()=>addLayer(true)],['clear',$('clearLayer').title,()=>$('clearLayer').click(),active?.locked],['pencil','作品名を変更',()=>rename(false)]],
   view:[['image','イメージビュー',()=>$('refBtn').click()],['preview','プレビュー',()=>$('prevBtn').click()],null,['minus','縮小',()=>$('zoomOut').click()],['plus','拡大',()=>$('zoomIn').click()],['expand','100% 表示',()=>zoomTo(1)],['fit','全体を表示',()=>fit()],['flip','左右反転',()=>$('flip').click()],['rotate','右に90°回転',()=>$('rotate').click()],['focus','パネルの表示切替',()=>$('focus').click()]]
  }
  actions.view.push(null,...gridMenuItems())
@@ -182,6 +195,7 @@ function mount(w,h,title,factory,idx,source){
  let fresh
  try{fresh=factory()}catch(err){W=prevW;H=prevH;throw err}
  layers=fresh;active=layers[idx]||layers.at(-1)
+ region=null;cancelPath()
  clearTimeout(saveId);epoch++;revision++;future.length=past.length=0
  display.width=W;display.height=H;docName=title;isExample=source==='example'
  updateTitle()

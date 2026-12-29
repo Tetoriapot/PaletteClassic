@@ -31,7 +31,9 @@ class InkStroke {
     if (!from.a && !to.a) return;
     if (Math.max(from.x+from.r, x+to.r)<0 || Math.max(from.y+from.r, y+to.r)<0 ||
         Math.min(from.x-from.r, x-to.r)>this.w || Math.min(from.y-from.r, y-to.r)>this.h) return;
-    if (!s.aa && from.r === .5 && to.r === .5) {
+    if (this.wetPath) {
+      this.wetPath(from,to);
+    } else if (!s.aa && from.r === .5 && to.r === .5) {
       // One output pixel per step on the major axis, including both ends.
       const dx = x-from.x, dy = y-from.y, n = Math.max(Math.abs(dx),Math.abs(dy));
       for (let i=0; i<=n; i++) {
@@ -54,6 +56,10 @@ class InkStroke {
         start = end;
       }
     }
+    this.publish();
+  }
+
+  publish() {
     for (const tile of this.pending) {
       this.ctx.putImageData(tile.image, tile.x, tile.y, tile.l, tile.t, tile.r-tile.l, tile.b-tile.t);
       tile.r = tile.b = 0; tile.l = tile.t = 128;
@@ -86,6 +92,9 @@ class InkStroke {
     const len2=dx*dx+dy*dy, inv=len2 ? 1/len2 : 0;
     const k = len2>dr*dr ? dr/Math.sqrt(len2-dr*dr) : 0;
     const peak = Math.max(f.a,e.a);
+    const tip=this.s.tip,diamond=tip==='diamond',flat=diamond||tip==='square';
+    const u=diamond?dx+dy:dx,v=diamond?dx-dy:dy;
+    const span=Math.abs(u)+Math.abs(v);
     for (let j=top>>7; j*128<bottom; j++) for (let i=left>>7; i*128<right; i++) {
       const tile = this._tile(i,j);
       const x0=Math.max(left,tile.x), x1=Math.min(right,tile.x+128);
@@ -96,6 +105,14 @@ class InkStroke {
         for (let x=x0; x<x1; x++,idx++) {
           if (tile.mask[idx]>=peak) continue;
           const px=x+.5-f.x;
+          if(flat){
+            // A diamond is an axis-aligned square in (x+y,x-y) coordinates.
+            const a=diamond?px+py:px,b=diamond?px-py:py;
+            const t=span?Math.min(1,Math.max(0,(a*Math.sign(u)+b*Math.sign(v))/span)):1;
+            if(Math.max(Math.abs(a-t*u),Math.abs(b-t*v))<=f.r+t*dr)
+              this._ink(tile,x,y,Math.round(f.a+t*da));
+            continue;
+          }
           // Maximize radius minus distance. For a disk containing the other, use its center.
           const t = len2<=dr*dr ? (dr>=0 ? 1 : 0)
             : Math.max(0,Math.min(1,(px*dx+py*dy+(k ? k*Math.abs(px*dy-py*dx) : 0))*inv));
@@ -120,14 +137,20 @@ class InkStroke {
     }
   }
 
+  mark(tile,x,y) {
+    tile.changed=true;
+    if (!tile.r) this.pending.push(tile);
+    tile.l=Math.min(tile.l,x); tile.t=Math.min(tile.t,y);
+    tile.r=Math.max(tile.r,x+1); tile.b=Math.max(tile.b,y+1);
+  }
+
   _ink(tile,x,y,alpha) {
+    if(this.s.region&&!this.s.region[y*this.w+x])return;
     x -= tile.x; y -= tile.y;
     const index=y*tile.w+x;
     if (alpha<=tile.mask[index]) return;
     tile.mask[index]=alpha;
-    if (!tile.r) this.pending.push(tile);
-    tile.l=Math.min(tile.l,x); tile.t=Math.min(tile.t,y);
-    tile.r=Math.max(tile.r,x+1); tile.b=Math.max(tile.b,y+1);
+    this.mark(tile,x,y);
     // Always composite over the original pixel, even on a self-intersection.
     const j=index*4, dst=tile.image.data, src=tile.original;
     const old=src[j+3]*(1-alpha/255);

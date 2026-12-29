@@ -12,7 +12,7 @@ const envRanges={
  cursorMin:[1,32768],gridWidth:[1,4096],gridHeight:[1,4096]
 }
 const pixelLevels=[200,300,400,500,600,800,1000,1200,1600,2400,3200,4800,6400]
-const eraserModes={brush:'ブラシ',dot:'ドット',fill:'塗りつぶし'}
+const eraserModes={dot:'ドット',pen:'ペン',brush:'ブラシ',fill:'塗りつぶし'}
 function readEnvironment(input){
  const env={...environmentDefaults}
  if(!input||typeof input!=='object'||Array.isArray(input))return env

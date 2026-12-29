@@ -21,6 +21,7 @@ function fitLevel(){
 }
 function updateView(){
  const z=V.z
+ $('guides').style.setProperty('--unit',1/z+'px')
  $('sheet').style.transform='translate('+(stage.clientWidth/2+V.x)+'px,'+(stage.clientHeight/2+V.y)+'px) rotate('+V.a+'rad) scale('+(V.flip?-z:z)+','+z+') translate('+(-W/2)+'px,'+(-H/2)+'px)'
  display.style.imageRendering=z>=2?'pixelated':'auto'
  $('zoom').textContent=+(z*100).toFixed(z<.1?1:0)+'%'
@@ -56,6 +57,8 @@ $('focus').onclick=()=>{
 }
 stage.addEventListener('wheel',e=>{e.preventDefault();if(!gesture)zoomTo(V.z*Math.exp(clamp(-e.deltaY/475,-1,1)),locationOnStage(e))},{passive:false})
 stage.oncontextmenu=e=>e.preventDefault()
+// Suppress the compatibility click on a dialog opened by this same Pencil or finger tap.
+stage.addEventListener('touchend',e=>{if($('dialog').open&&e.cancelable)e.preventDefault()},{passive:false})
 for(const t of ['gesturestart','gesturechange','gestureend'])stage.addEventListener(t,e=>e.preventDefault(),{passive:false})
 function isInside(p){return p.x>=0&&p.x<W&&p.y>=0&&p.y<H}
 function takeColor(p){
@@ -66,45 +69,55 @@ function takeColor(p){
  setColor(toHex(data))
  if(tool==='dropper')setTool('pen')
 }
-function shape(g,b){
- if(g.ink){revertPixels(tileOp(g.ink,g.layer),false);g.ink.finish()}
- const a=g.start,ink=g.ink=new InkStroke(g.layer.ctx,g.s)
- if(g.mode==='circle'){
-  let rx=(b.x-a.x)/2,ry=(b.y-a.y)/2,n=clamp(Math.ceil(Math.PI*Math.sqrt(Math.max(Math.abs(rx),Math.abs(ry))/.18)),24,480)
-  for(let i=0;i<=n;i++){
-   let t=i*2*Math.PI/n;ink.point(a.x+rx+rx*Math.cos(t),a.y+ry+ry*Math.sin(t))
-  }
- }else{
-  ink.point(a.x,a.y)
-  if(g.mode==='rect')ink.point(a.x,b.y)
-  ink.point(b.x,b.y)
-  if(g.mode==='rect'){ink.point(b.x,a.y);ink.point(a.x,a.y)}
- }
- render()
+function moveShape(g,b){
+ if(pointShapes.includes(g.shape)&&!g.extra&&g.points.length===1&&Math.hypot(b.x-g.start.x,b.y-g.start.y)*V.z<4)return
+ if(g.shape==='free'&&g.mode==='select'){
+  const prev=g.points.at(-1)
+  if(Math.hypot(prev.x-b.x,prev.y-b.y)*V.z>=1)g.points.push(b)
+ }else if(g.extra){
+  g.points[g.node]=b
+  g.start=g.points[0]
+ }else g.points[1]=b
 }
 function pressure(e){return e.pointerType==='pen'&&Number.isFinite(e.pressure)?clamp(e.pressure,0,1):1}
 function beginDraw(e,doc,mode){
  if(mode==='dropper'){takeColor(doc);return}
- if(!drawable())return
+ if(mode!=='select'&&!drawable())return
+ const s=brushFor(mode),shape=paint.modes[mode]
+ s.region=region?.mask
  if(mode==='eraser'&&S.environment.eraser==='fill')mode='eraseFill'
- const g=gesture={id:e.pointerId,kind:e.pointerType,start:doc,layer:active,s:settings(mode==='eraser'),mode}
- if(['pen','eraser'].includes(mode)){
-  g.ink=new FreehandStroke(active.ctx,g.s);g.ink.point(doc.x,doc.y,pressure(e));render()
- }else if(mode!=='bucket'&&mode!=='eraseFill')shape(g,doc)
+ const extra=!!pathDraft&&pathDraft.mode===mode&&pathDraft.shape===shape&&pathDraft.layer===active
+ const points=extra?pathDraft.points.slice():[doc]
+ let node=-1
+ if(extra){
+  let nearest=14/V.z
+  points.forEach((p,i)=>{
+   const d=Math.hypot(doc.x-p.x,doc.y-p.y)
+   if(d<nearest){nearest=d;node=i}
+  })
+  if(node<0){
+   node=shape==='bezier'?Math.min(3,points.length):points.length
+   points[node]=doc
+  }
+ }
+ const g=gesture={id:e.pointerId,kind:e.pointerType,start:points[0],layer:active,s,mode,shape,points,extra,node,width:W,height:H}
+ if(shape==='free'&&['pen','graphite','watercolor','eraser','blur','smudge'].includes(mode)){
+  g.ink=s.effect?new WetStroke(active.ctx,s):new FreehandStroke(active.ctx,s)
+  g.ink.point(doc.x,doc.y,pressure(e));render()
+ }else if(extra)previewShape(g)
 }
 function finishDraw(cancel=false,e=null){
  if(!gesture)return
  const g=gesture;gesture=null
  if(g.frame)cancelAnimationFrame(g.frame)
- if(g.mode==='bucket'||g.mode==='eraseFill'){
-  if(!cancel)bucket(g.start.x,g.start.y,g.mode==='eraseFill')
-  return
- }
- if(!cancel&&g.latest)shape(g,g.latest)
- if(!cancel&&g.ink instanceof FreehandStroke)g.ink.flush()
- const op=tileOp(g.ink,g.layer);g.ink.finish()
- if(cancel){revertPixels(op,false);render();return}
- if(op.parts.length){record(op);edited()}
+ if(g.ink)return finishInk(g,cancel)
+ if(cancel||!e){if(pathDraft)keepPath(pathDraft);else cancelPath();return}
+ if(pointShapes.includes(g.shape))return keepPath(g)
+ cancelPath()
+ if(g.mode==='select'&&g.shape==='free'&&g.points.length<3)return
+ if(g.mode==='gradient'&&g.points.length<2)return toast('ドラッグして色の方向を指定してください')
+ if(g.shape!=='free'&&g.points.length<2)return toast('ドラッグして形状を指定してください')
+ commitTool(g)
 }
 function navPoints(){
  const [a,b]=Array.from(touches.values())
@@ -137,6 +150,8 @@ stage.onpointerdown=e=>{
  if(document.querySelector('aside.open')){hidePanels();return}
  if(penPointer!==null&&penPointer!==e.pointerId)return
  e.preventDefault()
+ // A select in the tool panel must not keep keyboard shortcuts during a stroke.
+ if(document.activeElement.matches('input,select,textarea'))stage.focus({preventScroll:true})
  const p=locationOnStage(e),doc=localPoint(p),isTouch=e.pointerType==='touch'
  if(e.pointerType==='pen'){
   penPointer=e.pointerId
@@ -164,7 +179,7 @@ stage.onpointerdown=e=>{
 function updateCursor(e,p){
  const env=S.environment,eraser=tool==='eraser'?env.eraser:null
  const cursor=$('cursor'),diameter=(eraser==='dot'?1:S.size)*V.z
- if(!env.cursor||eraser==='fill'||e.pointerType==='touch'||!['pen','eraser'].includes(tool)||diameter<env.cursorMin||!isInside(localPoint(p))){cursor.style.display='none';return}
+ if(!env.cursor||eraser==='fill'||e.pointerType==='touch'||!['pen','graphite','watercolor','eraser','blur','smudge'].includes(tool)||diameter<env.cursorMin||!isInside(localPoint(p))){cursor.style.display='none';return}
  Object.assign(cursor.style,{display:'block',left:p.x+stage.clientWidth/2+'px',top:p.y+stage.clientHeight/2+'px',width:diameter+'px',height:diameter+'px'})
 }
 stage.onpointerleave=()=>{$('cursor').style.display='none'}
@@ -189,8 +204,7 @@ stage.onpointermove=e=>{
  updateCursor(e,p)
  if(!gesture||gesture.id!==e.pointerId)return
  const g=gesture
- if(g.mode==='bucket'||g.mode==='eraseFill')return
- if(g.mode==='pen'||g.mode==='eraser'){
+ if(g.ink){
   const samples=e.getCoalescedEvents?.()||[]
   const r=stage.getBoundingClientRect()
   for(const v of samples.length?samples:[e]){
@@ -198,8 +212,9 @@ stage.onpointermove=e=>{
    g.ink.point(q.x,q.y,pressure(v))
   }render()
  }else{
-  g.latest=localPoint(p)
-  if(!g.frame)g.frame=requestAnimationFrame(()=>{g.frame=0;if(gesture===g)shape(g,g.latest)})
+  if(g.shape==='free'&&['bucket','eraseFill','text'].includes(g.mode))return
+  moveShape(g,localPoint(p))
+  if(!g.frame)g.frame=requestAnimationFrame(()=>{g.frame=0;if(gesture===g)previewShape(g)})
  }
 }
 function pointerEnd(e,canceled=false){
@@ -230,7 +245,9 @@ window.addEventListener('blur',endInput)
 window.addEventListener('keydown',e=>{
  if($('dialog').open||/INPUT|SELECT|TEXTAREA/.test(e.target.nodeName))return
  const key=e.key.toLowerCase(),cmd=e.metaKey||e.ctrlKey
- if(key===' '&&e.target.closest?.('#extendedPalette'))return
+ if(key===' '&&e.target.closest?.('#extendedPalette,#tools,#shapes,#toolOptions,#pathActions'))return
+ if(cmd&&key==='d'){e.preventDefault();$('clearRegion').click();return}
+ if(key==='enter'&&pathDraft&&!e.target.closest?.('#pathActions')){e.preventDefault();$('pathApply').click();return}
  if(cmd&&['z','y','s','o','n'].includes(key)){
   e.preventDefault()
   if(key==='z'||key==='y')historyStep(key==='y'||e.shiftKey)
@@ -239,14 +256,17 @@ window.addEventListener('keydown',e=>{
   return
  }
  if(cmd||e.altKey)return
- const mapped={b:'pen',e:'eraser',g:'bucket',i:'dropper',h:'hand',l:'line'}
- if(mapped[key])setTool(mapped[key])
+ const mapped={b:'pen',e:'eraser',g:'bucket',i:'dropper',h:'hand',l:'pen'}
+ if(mapped[key]){
+  setTool(mapped[key])
+  if(key==='l'||key==='b')chooseShape(key==='l'?'line':'free')
+ }
  if(key===' '){spaceDown=true;e.preventDefault()}
  if(key==='['||key===']'){S.size=clamp(S.size+(key==='['?-1:1),1,512);updateControls();prefs()}
  if(key==='x')$('swap').click()
  if(key==='0')fit()
  if(key==='+'||key==='=')$('zoomIn').click()
  if(key==='-')$('zoomOut').click()
- if(key==='escape'){hidePanels();hideMenu();finishDraw(true);arming=false;updateControls()}
+ if(key==='escape'){hidePanels();hideMenu();finishDraw(true);cancelPath();arming=false;updateControls()}
 })
 window.addEventListener('keyup',e=>{if(e.key===' ')spaceDown=false})
