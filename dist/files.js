@@ -105,11 +105,12 @@ function setupPressureFields(){
  }
  c.onpointerdown=e=>{
   if(stroke){
-   if(e.pointerType!=='pen'||(e.pointerId!==owner&&c.hasPointerCapture(owner)))return
+   if(e.pointerType!=='pen'||owner===touchPen||(e.pointerId!==owner&&c.hasPointerCapture(owner)))return
    stroke.flush();stroke.finish();stroke=null;owner=null
   }
   if(!$('form').reportValidity())return
-  e.preventDefault();owner=e.pointerId;c.setPointerCapture(owner)
+  e.preventDefault();owner=e.pointerId
+  if(owner!==touchPen)c.setPointerCapture(owner)
   const pen=e.pointerType==='pen'
   const cfg={...settings(),...pressureLimits(),pressureSize:pen&&$('ps').checked,pressureDensity:pen&&$('pd').checked,
    size:clamp(S.size*2,4,94)}
@@ -121,6 +122,7 @@ function setupPressureFields(){
   if(e.type==='pointerup'){point(e,true);stroke.flush()}
   stroke.finish();stroke=null;owner=null
  }
+ bindStylus(c,()=>owner,()=>true)
  $('pz').onclick=()=>{ctx.clearRect(0,0,c.width,c.height);$('readP').textContent='ペン・指で入力'}
 }
 let updateWaiting=false

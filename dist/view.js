@@ -79,8 +79,40 @@ function moveShape(g,b){
  }else g.points[1]=b
 }
 function pressure(e,kind=e.pointerType){return kind==='pen'&&Number.isFinite(e.pressure)?clamp(e.pressure,0,1):1}
+const touchPen=Symbol('stylus')
+const freehandTools=['pen','graphite','watercolor','eraser','blur','smudge']
+function canResumeInk(){
+ return ready&&!spaceDown&&freehandTools.includes(tool)&&paint.modes[tool]==='free'&&
+  !(tool==='eraser'&&S.environment.eraser==='fill')&&!document.querySelector('aside.open,dialog[open],#shield:not([hidden])')
+}
+// iPadではペンのポインター通知が欠けても、スタイラスのタッチ通知が届く場合がある。
+// 先に始まった入力経路だけで1画を扱い、指のタッチからは線を補わない。
+function bindStylus(surface,owner,enabled){
+ const types={touchstart:'pointerdown',touchmove:'pointermove',touchend:'pointerup',touchcancel:'pointercancel'}
+ let last=null
+ function handle(e){
+  const start=e.type==='touchstart',move=e.type==='touchmove'
+  const t=Array.from(e.changedTouches).find(t=>t.touchType==='stylus'||
+   (!start&&last&&!t.touchType&&t.identifier===last.id))
+  if(move&&e.cancelable&&(t||surface===stage&&penPointer!==null))e.preventDefault()
+  if(!t)return
+  if(start){
+   // touchend が欠けた場合も新しい接触まで線を引き延ばさない。
+   if(owner()===touchPen&&last)surface.onpointerup({...last,type:'pointerup',buttons:0,pressure:0})
+   if(owner()!==null||!enabled())return
+  }else if(owner()!==touchPen||last?.id!==t.identifier)return
+  const type=types[e.type]
+  const point={type,pointerType:'pen',pointerId:touchPen,button:0,buttons:start||move?1:0,
+   clientX:t.clientX,clientY:t.clientY,pressure:t.force}
+  last=start||move?{...point,id:t.identifier}:null
+  surface['on'+type]({...point,preventDefault(){if(e.cancelable)e.preventDefault()}})
+ }
+ for(const type of Object.keys(types)){
+  surface.addEventListener(type,handle,{passive:false})
+ }
+}
 // Keep the last contact pressure within this stroke. A release normally reports zero.
-function sampleInk(ink,e,project,ending=false){
+function sampleInk(ink,e,project,ending=false,samples=e.getCoalescedEvents?.()||[]){
  function add(v){
   const last=ink.contact
   const p=ending&&!v.pressure&&last?last.p:pressure(v,e.pointerType)
@@ -89,7 +121,7 @@ function sampleInk(ink,e,project,ending=false){
   ink.contact={x:v.clientX,y:v.clientY,p}
   ink.point(q.x,q.y,p)
  }
- for(const sample of e.getCoalescedEvents?.()||[])add(sample)
+ for(const sample of samples)add(sample)
  add(e)
 }
 function beginDraw(e,doc,mode){
@@ -99,7 +131,7 @@ function beginDraw(e,doc,mode){
  if(e.pointerType!=='pen'||shape!=='free')s.pressureSize=s.pressureDensity=false
  s.region=region?.mask
  if(mode==='eraser'&&S.environment.eraser==='fill')mode='eraseFill'
- const freehand=shape==='free'&&['pen','graphite','watercolor','eraser','blur','smudge'].includes(mode)
+ const freehand=shape==='free'&&freehandTools.includes(mode)
  if(freehand&&((s.pressureSize&&s.maxSize===0)||(s.pressureDensity&&s.maxDensity===0))){
   return toast('右下の「筆圧」で最大値を0%より大きくしてください')
  }
@@ -173,7 +205,7 @@ stage.onpointerdown=e=>{
  if(!ready||e.button>2)return
  if(document.querySelector('aside.open')){hidePanels();return}
  if(penPointer!==null){
-  if(e.pointerType!=='pen'||(penPointer!==e.pointerId&&stage.hasPointerCapture(penPointer)))return
+  if(e.pointerType!=='pen'||penPointer===touchPen||(penPointer!==e.pointerId&&stage.hasPointerCapture(penPointer)))return
   // A new contact can reuse the same pen ID after an interrupted release.
   if(gesture?.kind==='pen')finishDraw()
  }
@@ -187,7 +219,7 @@ stage.onpointerdown=e=>{
   if(gesture&&gesture.kind==='touch')finishDraw(true)
   touches.clear();panStart=pinch=tap=null
  }
- stage.setPointerCapture(e.pointerId)
+ if(e.pointerId!==touchPen)stage.setPointerCapture(e.pointerId)
  if(isTouch){
   if(!touches.size)tap={start:performance.now(),count:0,moved:false}
   touches.set(e.pointerId,{...p,sx:p.x,sy:p.y})
@@ -207,13 +239,45 @@ stage.onpointerdown=e=>{
 function updateCursor(e,p,r){
  const env=S.environment,eraser=tool==='eraser'?env.eraser:null
  const cursor=$('cursor'),diameter=(eraser==='dot'?1:S.size)*V.z
- if(!env.cursor||eraser==='fill'||e.pointerType==='touch'||!['pen','graphite','watercolor','eraser','blur','smudge'].includes(tool)||diameter<env.cursorMin||!isInside(localPoint(p))){cursor.style.display='none';return}
+ if(!env.cursor||eraser==='fill'||e.pointerType==='touch'||!freehandTools.includes(tool)||diameter<env.cursorMin||!isInside(localPoint(p))){cursor.style.display='none';return}
  Object.assign(cursor.style,{display:'block',left:p.x+r.width/2+'px',top:p.y+r.height/2+'px',width:diameter+'px',height:diameter+'px'})
 }
 stage.onpointerleave=()=>{$('cursor').style.display='none'}
+// 画面内の別のボタンから移動したペンや、キャンセル済みの接触では再開しない。
+let observedPenId=null
+document.addEventListener('pointerdown',e=>{if(e.pointerType==='pen')observedPenId=e.pointerId},true)
+document.addEventListener('pointerup',e=>{if(e.pointerId===observedPenId)observedPenId=null},true)
+function tipPressed(e){return e.buttons===1&&e.pressure>0}
+function recoverPenMove(e,r){
+ const samples=(e.getCoalescedEvents?.()||[]).filter(tipPressed)
+ const first=samples[0]||e
+ if(!isInside(localPoint(locationOnStage(first,r))))return
+ stage.onpointerdown({pointerType:'pen',pointerId:e.pointerId,button:0,buttons:1,
+  clientX:first.clientX,clientY:first.clientY,pressure:first.pressure,preventDefault:()=>e.preventDefault()})
+ if(gesture?.ink&&gesture.id===e.pointerId){
+  sampleInk(gesture.ink,e,v=>localPoint(locationOnStage(v,r)),false,samples)
+  renderInk(gesture.ink)
+ }
+}
 stage.onpointermove=e=>{
  if(!ready)return
+ if(penPointer===touchPen&&e.pointerType==='pen'&&e.pointerId!==touchPen)return
  const r=stage.getBoundingClientRect(),p=locationOnStage(e,r)
+ if(e.pointerType==='pen'&&e.buttons===0&&e.pressure===0){
+  if(e.pointerId===observedPenId)observedPenId=null
+  if(e.pointerId===penPointer&&gesture?.ink){
+   // 離した通知が欠けても、浮かせたペンの座標は終点にしない。
+   finishDraw();penPointer=null;meter(0)
+  }
+  updateCursor(e,p,r)
+  return
+ }
+ if(e.pointerType==='pen'&&penPointer===null&&!gesture&&!panStart&&!touches.size&&
+    e.pointerId!==observedPenId&&tipPressed(e)&&!e.altKey&&canResumeInk()){
+  recoverPenMove(e,r)
+  updateCursor(e,p,r)
+  return
+ }
  if(e.pointerType==='pen'&&e.buttons)meter(pressure(e))
  if(touches.has(e.pointerId)){
   const saved=touches.get(e.pointerId)
@@ -262,15 +326,19 @@ function pointerEnd(e,canceled=false){
  }
 }
 stage.onpointerup=e=>pointerEnd(e)
-stage.onpointercancel=e=>pointerEnd(e,true)
+stage.onpointercancel=e=>{
+ if(e.pointerType==='pen'&&e.pointerId!==touchPen)observedPenId=e.pointerId
+ pointerEnd(e,true)
+}
 stage.onlostpointercapture=e=>{
  if(stage.hasPointerCapture(e.pointerId))return
  // A capture loss has no reliable tip position. Keep already received pen samples.
  if(gesture?.ink&&gesture.kind==='pen'&&gesture.id===e.pointerId)finishDraw()
  pointerEnd(e,true)
 }
+bindStylus(stage,()=>penPointer,canResumeInk)
 function endInput(){
- spaceDown=false;touches.clear();pinch=panStart=tap=penPointer=null;meter(0);finishDraw()
+ spaceDown=false;touches.clear();pinch=panStart=tap=penPointer=observedPenId=null;meter(0);finishDraw()
 }
 window.addEventListener('blur',endInput)
 window.addEventListener('keydown',e=>{

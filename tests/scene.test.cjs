@@ -145,10 +145,11 @@ test('ペン接触中だけ指の操作を抑え、ペンとマウスの入力�
 function penSession(overrides={}){
  const code=read('dist/view.js')
  const completed=[]
- const stage={getBoundingClientRect:()=>({}),setPointerCapture(){this.captured=true},hasPointerCapture(){return this.captured}}
+ const stage={listeners:{},addEventListener(type,fn){this.listeners[type]=fn},getBoundingClientRect:()=>({}),
+  setPointerCapture(id){assert.equal(typeof id,'number');this.captured=true},hasPointerCapture(){return this.captured}}
  const app={stage,performance,ready:true,tool:'pen',active:{},W:100,H:100,penPointer:null,gesture:null,
   touches:new Map(),spaceDown:false,panStart:null,region:null,pathDraft:null,S:{environment:{},size:12},V:{z:1},
-  paint:{modes:{pen:'free'}},document:{querySelector(){},activeElement:{matches:()=>false}},
+  paint:{modes:{pen:'free'}},document:{listeners:{},addEventListener(type,fn){this.listeners[type]=fn},querySelector(){},activeElement:{matches:()=>false}},
   $:()=>({style:{}}),brushFor:()=>({}),meter(){},penDetected(){},renderInk(){},
   locationOnStage:e=>({x:e.clientX,y:e.clientY}),localPoint:p=>p,isInside:()=>true,drawable:()=>true,
   clamp:(x,l,h)=>Math.max(l,Math.min(x,h)),
@@ -161,6 +162,78 @@ function penSession(overrides={}){
  return {stage,completed,app}
 }
 const penEvent=(clientX,pressure=0)=>({clientX,clientY:12,pointerType:'pen',pointerId:5,button:0,pressure,preventDefault(){}})
+const touchPenEvent=(stage,type,x,force,id=12,touchType='stylus')=>{
+ let prevented=false
+ stage.listeners[type]?.({type,changedTouches:[{identifier:id,clientX:x,clientY:12,touchType,force}],
+  cancelable:true,preventDefault(){prevented=true}})
+ return prevented
+}
+
+test('ペンの開始通知が抜けても、接触中の移動通知から独立した線を復元する',()=>{
+ const {stage,completed}=penSession()
+ stage.onpointerdown(penEvent(1,.5));stage.onpointerup(penEvent(6))
+ stage.onpointermove({...penEvent(11,0),buttons:0})
+ stage.onpointermove({...penEvent(16,.4),buttons:1,button:-1,
+  getCoalescedEvents:()=>[{...penEvent(12,.2),buttons:1},{...penEvent(14,.3),buttons:1}]})
+ stage.onpointerup(penEvent(17))
+ assert.deepEqual(completed,[[[1,12,.5],[6,12,.5]],[[12,12,.2],[14,12,.3],[16,12,.4],[17,12,.4]]])
+})
+test('タッチ通知だけ届くペンでも20画の短い線を描き、離したときの筆圧を次の線に持ち越さない',()=>{
+ const {stage,completed,app}=penSession()
+ for(let i=1;i<=20;i++){
+  touchPenEvent(stage,'touchstart',i,i/20)
+  touchPenEvent(stage,'touchend',i+10,0)
+  assert.deepEqual(completed.at(-1),[[i,12,i/20],[i+10,12,i/20]])
+ }
+ assert.equal(completed.length,20);assert.equal(app.penPointer,null)
+})
+test('ペンとタッチの通知が両方届いても1画。順番が逆でも二重に描かない',()=>{
+ for(const touchFirst of [true,false]){
+  const {stage,completed}=penSession()
+  if(touchFirst)touchPenEvent(stage,'touchstart',3,.3)
+  stage.onpointerdown(penEvent(3,.3))
+  if(!touchFirst)touchPenEvent(stage,'touchstart',3,.3)
+  stage.onpointermove({...penEvent(7,.6),buttons:1})
+  assert.ok(touchPenEvent(stage,'touchmove',7,.6))
+  stage.onpointerup(penEvent(10));touchPenEvent(stage,'touchend',10,0)
+  assert.deepEqual(completed,[[[3,12,.3],[7,12,.6],[10,12,.6]]])
+ }
+})
+test('指、ホバー、キャンセル後の移動、ツール上からの移動をペンの開始と扱わない',()=>{
+ const {stage,app,completed}=penSession()
+ for(const type of ['touchstart','touchmove','touchend'])assert.equal(touchPenEvent(stage,type,5,.5,3,'direct'),false)
+ const move={...penEvent(4,.8),buttons:1}
+ stage.onpointermove({...move,buttons:0});stage.onpointermove({...move,pressure:0})
+ stage.onpointerup(penEvent(6))
+ touchPenEvent(stage,'touchstart',12,.6);touchPenEvent(stage,'touchcancel',15,.1)
+ touchPenEvent(stage,'touchmove',18,.5);touchPenEvent(stage,'touchend',22,0)
+ stage.onpointerdown(penEvent(3,.35));stage.onpointercancel(penEvent(3))
+ stage.onpointermove(move);stage.onpointerup(penEvent(9))
+ app.document.listeners.pointerup?.(move)
+ app.document.listeners.pointerdown?.({...penEvent(2,.4),target:{}})
+ stage.onpointermove(move);stage.onpointerup(penEvent(8))
+ assert.deepEqual(completed,[]);assert.equal(app.penPointer,null)
+})
+test('ペンを離した通知がなくてもホバーや次の接触へ線を伸ばさない',()=>{
+ const {stage,completed}=penSession()
+ stage.onpointerdown(penEvent(4,.6))
+ stage.onpointermove({...penEvent(9,.7),buttons:1})
+ stage.onpointermove({...penEvent(25,0),buttons:0})
+ touchPenEvent(stage,'touchstart',26,.5)
+ touchPenEvent(stage,'touchmove',33,.7)
+ touchPenEvent(stage,'touchstart',37,.3,2)
+ touchPenEvent(stage,'touchend',52,0,2)
+ assert.deepEqual(completed,[[[4,12,.6],[9,12,.7]],[[26,12,.5],[33,12,.7]],[[37,12,.3],[52,12,.3]]])
+})
+test('開始通知のない移動で図形やバケツ、スポイトを実行しない',()=>{
+ for(const [tool,shape] of [['pen','line'],['bucket','free'],['dropper','free'],['text','free'],['select','free']]){
+  const {stage,app}=penSession({tool,paint:{modes:{[tool]:shape}}})
+  stage.onpointermove({...penEvent(18,.6),buttons:1})
+  touchPenEvent(stage,'touchstart',3,.8)
+  assert.equal(app.gesture,null)
+  assert.equal(app.penPointer,null)
+ }
+})
 
 function inkSession(){
  const frames=[],areas=[],draws=[],patches=[]
